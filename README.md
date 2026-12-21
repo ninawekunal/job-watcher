@@ -6,6 +6,52 @@ The code is public. The candidate profile, scoring rubric, watchlist and run sta
 
 GitHub starts the cron late or skips it (about every 9 hours in Nov 2026), so a launch agent on the owner's Mac also runs `gh workflow run watch.yml -f as_schedule=true` every 6 hours while the Mac is awake. `as_schedule` makes a manual run behave like the cron.
 
+## Architecture
+
+### High-level design
+
+![High-level design: a GitHub schedule starts a workflow job, which logs in to AWS with OIDC, pulls private files from an S3 bucket, runs the scanner against career sites, the scoring model and email, uploads state and a run file back to S3, and tells a dashboard](docs/diagrams/architecture.svg)
+
+The repo holds code only.
+Everything private (the candidate profile, the watchlist, the scoring rules and the run state) lives in one private S3 bucket.
+
+| Part | What it does | Where |
+|---|---|---|
+| GitHub schedule | Starts a run every 6 hours at minute 17 (UTC). A manual run starts the same job. | `.github/workflows/watch.yml` |
+| Workflow job | Runs the steps in order. Only one run at a time, so two runs never write state at once. | `.github/workflows/watch.yml` |
+| AWS role (OIDC) | The job swaps a short-lived GitHub token for a short-lived AWS session. No AWS key is stored in GitHub. | `permissions: id-token: write` |
+| `s3-state.sh` | `pull` downloads the private files and state before the scan. `push` uploads state and run files after it. | `scripts/s3-state.sh` |
+| Scanner | Lists postings, filters them, scores the new ones, saves state and queues the email. | `src/main.ts` |
+| Private S3 bucket | `config/` holds the profile, watchlist and scoring files. `state/` holds what was seen and each source's health. `runs/` holds one result file per run. | set by `STATE_BUCKET` |
+| Dashboard | A separate app. It reads the run files that are newer than its saved cursor. | outside this repo |
+
+Solid green arrows are the main write path.
+Dashed arrows are the optional dashboard hand-off and the AWS login.
+
+### One scan run, step by step
+
+![One scan run: trigger, log in to AWS, pull from S3, scan career sites, upload to S3, tell the dashboard, keep the schedule alive, with two failure paths](docs/diagrams/scan-run.svg)
+
+1. **Trigger.** The cron fires every 6 hours, or someone starts a run by hand.
+2. **Log in to AWS.** The job takes on a role through OIDC.
+3. **Pull from S3.** The private files and the state are downloaded.
+   If a required file is missing or empty, the run stops here: no scan and no upload.
+   Missing state would look like a first run and re-score every open role, so stopping is the safe choice.
+4. **Scan.** `npm start` lists, filters, scores and emails.
+5. **Upload to S3.** State and `runs/<time>.json` are uploaded.
+   This step runs even when the scan failed, because the scanner saves state before it throws.
+   It is skipped on a dry run.
+6. **Tell the dashboard.** One `POST` says a new run file is ready.
+   It only runs when every earlier step passed, it is skipped when its two secrets are unset, and a failed call never fails the run.
+7. **Keep the schedule alive.** The workflow re-enables itself, because GitHub turns off schedules in public repos after 60 days without activity.
+
+The Monday 00:17 UTC run does two extra things: it looks for new company boards, and it scores older open roles that were never scored.
+
+Each run file is named by the run's start time, so the names sort by time.
+That lets a reader ask S3 for "everything after my cursor" and ingest each run exactly once.
+
+The diagrams are generated with [Archify](https://github.com/tt-a1i/archify) and checked against the source at the commit they were drawn from.
+
 ## How it works
 
 1. **Fetch.** Each source in `src/sources/` calls the JSON API behind a company's careers site with a few search terms (`SEARCH_TERMS` in `src/types.ts`).

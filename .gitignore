@@ -14,3 +14,6 @@ state/
 runs/
 STATUS.md
 .s3-pulled
+
+# Working files of the diagram tool; the exported SVGs live in docs/diagrams.
+.archify/
