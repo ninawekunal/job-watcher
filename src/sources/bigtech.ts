@@ -1,3 +1,16 @@
+/**
+ * Review guide
+ * Read first: walmart, atlassian, pageMainText.
+ * Decisions:
+ * - Each company here has its own careers API, so each gets its own small fetcher.
+ * - Walmart (2026-12-21): the old search address was removed. The careers site now sends the same search through its
+ *   GraphQL endpoint with a fixed query id. The list carries no description and no date, so `describe` reads the job page.
+ *   If Walmart ships a new query id the list fails loudly with an HTTP error, the same way the old address did.
+ * - Atlassian (2026-12-21): the JSON list endpoint now answers with an empty list. The careers page itself embeds every
+ *   open role as JSON, so the list is read from the page and `describe` reads the role's own page.
+ * - Walmart and Atlassian postings carry no posted date. The seen list still stops a role from being scored twice.
+ * Proven by: not tested by a test file; checked with `ONLY=walmart,atlassian npm run list` and one `describe` call each.
+ */
 import { fetchJson, fetchText, htmlToText } from "../http.js";
 import { SEARCH_TERMS, type Job, type Source } from "../types.js";
 
@@ -91,18 +104,26 @@ export function apple(): Source {
 // ---------------------------------------------------------------- Walmart
 
 interface WalmartJob {
-  text?: string;
   metadata: {
     jobId: string;
-    title: string;
-    primaryLocationCity?: string;
-    primaryLocationState?: string;
-    jobPostingStartDate?: number;
-    reqType?: string;
+    jobPostingTitle: string;
+    primaryLocationCity?: string | null;
+    primaryLocationState?: string | null;
   };
 }
 
-/** Walmart: semantic search. Pagination is broken, so each term is one large request. */
+/** The id the careers site sends for its job search. It names a query stored on Walmart's server. */
+const WALMART_SEARCH_QUERY_ID = "b09f52ab-9c7f-421f-8a2a-d990b6f288a8";
+
+/** The readable text inside a page's <main> element, or of the whole page when there is none. */
+async function pageMainText(url: string): Promise<string> {
+  const html = await fetchText(url, { headers: { "user-agent": BROWSER_USER_AGENT, ...BROWSER_NAV_HEADERS } });
+  const main = html.match(/<main[\s\S]*<\/main>/i);
+  if (main) return htmlToText(main[0]);
+  return htmlToText(html);
+}
+
+/** Walmart: semantic search through the careers site's GraphQL endpoint. Each term is one large request. */
 export function walmart(): Source {
   const company = "Walmart";
   return {
@@ -110,33 +131,35 @@ export function walmart(): Source {
     async list() {
       const jobs: Job[] = [];
       for (const term of SEARCH_TERMS) {
-        const res = await fetchJson<{ jobs: WalmartJob[] }>(
-          "https://careers.walmart.com/api/ai/search-ai/api/v1/combined/hybrid-search?page=0&size=1000&locale=en_US",
-          {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              query: `${term} primaryLocationState IN [CA,WA]`,
-              basicSearch: false,
-              filter: "",
+        const res = await fetchJson<{ data: { hybridCombinedSearchV2: { jobs: WalmartJob[] } } }>("https://careers.walmart.com/api/graphql", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            queryId: WALMART_SEARCH_QUERY_ID,
+            variables: {
+              // The state list inside the query text is how the site's own search narrows by location.
+              request: { query: `${term} primaryLocationState IN [CA,WA]`, isBasicSearch: false, filter: "" },
               locale: "en_US",
-            }),
-          },
-        );
-        for (const { metadata: m, text } of res.jobs) {
-          if (m.reqType && m.reqType !== "External") continue;
+              page: 0,
+              size: 1000,
+            },
+          }),
+        });
+        for (const { metadata: m } of res.data.hybridCombinedSearchV2.jobs) {
           jobs.push({
             id: m.jobId,
             company,
-            title: m.title,
+            title: m.jobPostingTitle,
             locations: [`${titleCase(m.primaryLocationCity ?? "")}, ${m.primaryLocationState ?? ""}`],
             url: `https://careers.walmart.com/us/en/jobs/${m.jobId}`,
-            ...(m.jobPostingStartDate ? { postedAt: new Date(m.jobPostingStartDate).toISOString() } : {}),
-            ...(text ? { description: text } : {}),
           });
         }
       }
       return jobs;
+    },
+    // The search result has no description, so it is read from the job's own page when the job is about to be scored.
+    async describe(job) {
+      return pageMainText(job.url);
     },
   };
 }
@@ -208,35 +231,60 @@ export function oracleRecruiting(cfg: OracleConfig): Source {
 // ---------------------------------------------------------------- Atlassian
 
 interface AtlassianListing {
-  id: string | number;
-  title: string;
-  locations?: string[];
-  overview?: string;
-  responsibilities?: string;
-  qualifications?: string;
-  applyUrl: string;
-  portalJobPost?: { updatedDate?: string };
+  fields: { id: string | number; title: string; locations?: string[] };
 }
 
-/** Atlassian publishes every open role as one JSON list; `updatedDate` is the closest thing to a posted date. */
+/** The text that comes right before the embedded list of roles in the careers page. */
+const ATLASSIAN_LIST_MARKER = '"type":"careersGallery","parameters":{"data":{"type":"json","value":';
+
+/**
+ * The JSON array that starts at `start` in `text`, found by counting brackets.
+ * Brackets inside quoted strings are skipped, so a "[" in a job title cannot end the array early.
+ */
+function jsonArrayAt(text: string, start: number): string {
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i++) {
+    const char = text[i];
+    if (inString) {
+      if (char === "\\") i++;
+      else if (char === '"') inString = false;
+    } else if (char === '"') {
+      inString = true;
+    } else if (char === "[") {
+      depth++;
+    } else if (char === "]") {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  throw new Error("Atlassian: the embedded job list never closes");
+}
+
+/** Atlassian embeds every open role as JSON inside its careers page. There is no posted date. */
 export function atlassian(): Source {
   const company = "Atlassian";
   return {
     company,
     async list() {
-      const listings = await fetchJson<AtlassianListing[]>("https://www.atlassian.com/endpoint/careers/listings");
-      return listings.map((l) => {
-        const updated = l.portalJobPost?.updatedDate ? Date.parse(l.portalJobPost.updatedDate) : NaN;
-        return {
-          id: String(l.id),
-          company,
-          title: l.title,
-          locations: l.locations ?? [],
-          url: `https://www.atlassian.com/company/careers/details/${l.id}`,
-          ...(Number.isNaN(updated) ? {} : { postedAt: new Date(updated).toISOString() }),
-          description: htmlToText([l.overview, l.responsibilities, l.qualifications].filter(Boolean).join("\n\n")),
-        };
+      const page = await fetchText("https://www.atlassian.com/company/careers/all-jobs", {
+        headers: { "user-agent": BROWSER_USER_AGENT, ...BROWSER_NAV_HEADERS },
       });
+      const markerAt = page.indexOf(ATLASSIAN_LIST_MARKER);
+      if (markerAt === -1) throw new Error("Atlassian: the careers page no longer embeds the job list");
+      const listStart = markerAt + ATLASSIAN_LIST_MARKER.length;
+      const listings = JSON.parse(jsonArrayAt(page, listStart)) as AtlassianListing[];
+      return listings.map((listing) => ({
+        id: String(listing.fields.id),
+        company,
+        title: listing.fields.title,
+        locations: listing.fields.locations ?? [],
+        url: `https://www.atlassian.com/company/careers/details/${listing.fields.id}`,
+      }));
+    },
+    // The embedded list has no description, so it is read from the role's own page when the role is about to be scored.
+    async describe(job) {
+      return pageMainText(job.url);
     },
   };
 }
