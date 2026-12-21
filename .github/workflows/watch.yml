@@ -22,7 +22,7 @@ on:
         type: boolean
         default: false
       as_schedule:
-        description: "Behave like a scheduled run (used by the every-6-hours trigger on the owner's Mac, since GitHub runs the cron late)"
+        description: "Behave like a scheduled run (for starting a scan by hand when GitHub runs the cron late)"
         type: boolean
         default: false
 

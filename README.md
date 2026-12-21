@@ -4,7 +4,8 @@ Scans big-tech and startup career sites every 6 hours, scores each new role agai
 
 The code is public. The candidate profile, scoring rubric, watchlist and run state are private and live in an S3 bucket.
 
-GitHub starts the cron late or skips it (about every 9 hours in Nov 2026), so a launch agent on the owner's Mac also runs `gh workflow run watch.yml -f as_schedule=true` every 6 hours while the Mac is awake. `as_schedule` makes a manual run behave like the cron.
+A manual run with `as_schedule=true` (`gh workflow run watch.yml -f as_schedule=true`) behaves like a scheduled run.
+GitHub can start the cron late, so this is the way to run a scan on time by hand.
 
 ## Architecture
 
