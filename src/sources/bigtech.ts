@@ -4,13 +4,19 @@
  * Decisions:
  * - Each company here has its own careers API, so each gets its own small fetcher.
  * - Walmart (2026-12-21): the old search address was removed. The careers site now sends the same search through its
- *   GraphQL endpoint with a fixed query id. The list carries no description and no date, so `describe` reads the job page.
+ *   GraphQL endpoint with a fixed query id. The list carries no description and no date. Both are on the job's own page.
+ * - Walmart posted date: the runner checks a role's age right after `list`, so the date has to be set there. Reading 1,300 job
+ *   pages per scan is too many, so `list` reads the page only for roles that pass the title and location filter (about 25).
+ *   The same page gives the description, so those roles need no second fetch. A page that fails leaves the role undated,
+ *   and `describe` tries again later.
  *   If Walmart ships a new query id the list fails loudly with an HTTP error, the same way the old address did.
  * - Atlassian (2026-12-21): the JSON list endpoint now answers with an empty list. The careers page itself embeds every
  *   open role as JSON, so the list is read from the page and `describe` reads the role's own page.
- * - Walmart and Atlassian postings carry no posted date. The seen list still stops a role from being scored twice.
- * Proven by: not tested by a test file; checked with `ONLY=walmart,atlassian npm run list` and one `describe` call each.
+ * - Atlassian postings carry no posted date. The seen list still stops a role from being scored twice.
+ * Proven by: not tested by a test file; checked with `ONLY=walmart,atlassian npm run list`, one `describe` call each, and by
+ *   printing the posted date of every Walmart candidate.
  */
+import { isCandidate } from "../filter.js";
 import { fetchJson, fetchText, htmlToText } from "../http.js";
 import { SEARCH_TERMS, type Job, type Source } from "../types.js";
 
@@ -115,12 +121,28 @@ interface WalmartJob {
 /** The id the careers site sends for its job search. It names a query stored on Walmart's server. */
 const WALMART_SEARCH_QUERY_ID = "b09f52ab-9c7f-421f-8a2a-d990b6f288a8";
 
+async function fetchPage(url: string): Promise<string> {
+  return fetchText(url, { headers: { "user-agent": BROWSER_USER_AGENT, ...BROWSER_NAV_HEADERS } });
+}
+
 /** The readable text inside a page's <main> element, or of the whole page when there is none. */
-async function pageMainText(url: string): Promise<string> {
-  const html = await fetchText(url, { headers: { "user-agent": BROWSER_USER_AGENT, ...BROWSER_NAV_HEADERS } });
+function mainText(html: string): string {
   const main = html.match(/<main[\s\S]*<\/main>/i);
   if (main) return htmlToText(main[0]);
   return htmlToText(html);
+}
+
+async function pageMainText(url: string): Promise<string> {
+  return mainText(await fetchPage(url));
+}
+
+/** Walmart's job page carries the date the posting opened inside its page data, as "jobPostingStartDate":"2026-12-16T00:00:00.000+00:00". */
+function walmartPostedAt(html: string): string | undefined {
+  const match = html.match(/"jobPostingStartDate":"([^"]+)"/);
+  if (!match) return undefined;
+  const time = Date.parse(match[1]!);
+  if (Number.isNaN(time)) return undefined;
+  return new Date(time).toISOString();
 }
 
 /** Walmart: semantic search through the careers site's GraphQL endpoint. Each term is one large request. */
@@ -153,6 +175,21 @@ export function walmart(): Source {
             locations: [`${titleCase(m.primaryLocationCity ?? "")}, ${m.primaryLocationState ?? ""}`],
             url: `https://careers.walmart.com/us/en/jobs/${m.jobId}`,
           });
+        }
+      }
+      // Each search term returns overlapping roles, so a role is read once. Only roles the runner would keep get a page read.
+      const pagesRead = new Set<string>();
+      for (const job of jobs) {
+        if (pagesRead.has(job.id) || !isCandidate(job)) continue;
+        pagesRead.add(job.id);
+        const html = await fetchPage(job.url).catch(() => undefined);
+        if (!html) continue;
+        const postedAt = walmartPostedAt(html);
+        // Every copy of this role in the list gets the same date and text, because the runner may keep any of them.
+        for (const sameRole of jobs) {
+          if (sameRole.id !== job.id) continue;
+          if (postedAt) sameRole.postedAt = postedAt;
+          sameRole.description = mainText(html);
         }
       }
       return jobs;
