@@ -2,6 +2,7 @@
  * Review guide
  * Read first: build, load, SOURCES.
  * Decisions:
+ * - A Greenhouse entry may set `program` to keep one business of a shared board (see src/sources/boards.ts).
  * - watchlist.yaml is the hand-curated list; state/discovered.json holds boards src/discover.ts found, kept apart so the bot never edits the yaml.
  * - Discovered boards come after the watchlist in SOURCES, because the scoring queue is cut at MAX_SCORED_PER_RUN in source order.
  * Proven by: not tested; checked with `npm run list`.
@@ -46,6 +47,8 @@ export interface WatchEntry {
   enabled?: boolean;
   note?: string;
   board?: string;
+  /** Greenhouse only: keep just the roles whose "Program" field on the board holds this value. */
+  program?: string;
   key?: string;
   tenant?: string;
   wd?: number;
@@ -93,7 +96,7 @@ function build(e: WatchEntry): Source {
   const source = ((): Source => {
     switch (e.type) {
       case "greenhouse":
-        return greenhouse(e.name, need(e, "board"));
+        return greenhouse(e.name, need(e, "board"), e.program);
       case "ashby":
         return ashby(e.name, need(e, "board"));
       case "lever":

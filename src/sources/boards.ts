@@ -1,3 +1,12 @@
+/**
+ * Review guide
+ * Read first: greenhouse, ashby, lever.
+ * Decisions:
+ * - One fetcher per job-board vendor; a watchlist entry only names the vendor and the board.
+ * - Greenhouse `program` (2026-12-21): some boards hold several businesses, told apart by the board's own "Program" field.
+ *   With `program` set, only roles carrying that value are kept, so one watchlist entry stays one business.
+ * Proven by: not tested by a test file; checked with `npm run list` on a board with and without `program`.
+ */
 import { fetchJson, htmlToText } from "../http.js";
 import { SEARCH_TERMS, type Job, type Source } from "../types.js";
 
@@ -9,15 +18,32 @@ interface GreenhouseJob {
   offices?: { name: string }[];
   first_published?: string;
   content?: string;
+  /** Custom fields the company added to its board, for example { name: "Program", value: ["Starlink"] }. */
+  metadata?: { name: string; value: string | string[] | null }[] | null;
 }
 
-/** Greenhouse returns the whole board in one call; filtering happens downstream. */
-export function greenhouse(company: string, token: string): Source {
+/** True when the job's "Program" field on the board holds `program`. */
+function isInProgram(job: GreenhouseJob, program: string): boolean {
+  for (const field of job.metadata ?? []) {
+    if (field.name !== "Program" || field.value === null) continue;
+    if (Array.isArray(field.value)) {
+      if (field.value.includes(program)) return true;
+    } else if (field.value === program) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Greenhouse returns the whole board in one call; filtering happens downstream. `program` keeps one business of a shared board. */
+export function greenhouse(company: string, token: string, program?: string): Source {
   const api = `https://boards-api.greenhouse.io/v1/boards/${token}/jobs`;
   return {
     company,
     async list() {
-      const { jobs } = await fetchJson<{ jobs: GreenhouseJob[] }>(api);
+      const { jobs: allJobs } = await fetchJson<{ jobs: GreenhouseJob[] }>(api);
+      let jobs = allJobs;
+      if (program) jobs = allJobs.filter((job) => isInProgram(job, program));
       return jobs.map((j) => ({
         id: String(j.id),
         company,

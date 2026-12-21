@@ -5,6 +5,7 @@
 #   name       Display name. Must be unique.
 #   type       How to fetch listings:
 #                greenhouse | ashby | lever  -> needs `board` (the slug in the job board URL)
+#                                               greenhouse also takes `program`: keep only roles whose "Program" field holds it
 #                phenom                      -> needs `host` (e.g. careers.united.com)
 #                pinpoint                    -> needs `host` (e.g. jobs.aligntech.com; reads /postings.json)
 #                workday                     -> needs `tenant`, `wd`, `site`; optional `usFacet`
