@@ -22,8 +22,8 @@
  *   reposted the same openings every 5-7 days and got emailed twice.
  * - Matches are batched into three digests a day (src/slots.ts, state/pending.json), not mailed per run. The daily summary rides inside
  *   a digest. Only a scoring outage mails at once.
- * - Every scored listing is also pushed to the board's To Apply table (src/board.ts) once state is saved.
- * - Every saved run also writes runs/<time>.json (src/runs.ts), which the workflow uploads for the board to read.
+ * - Every saved run also writes runs/<time>.json (src/runs.ts), which the workflow uploads for the board to read. The board
+ *   builds its To Apply rows from that file, so the scanner holds no database key and writes to no database.
  * - Every saved run rewrites state/pipeline.json (companies, groups, health, Jev usage) and adds its scored postings
  *   to state/postings.json, the two files the pipeline page reads. It also adds a record of every new role it saw, with
  *   what happened to it, to state/runs.json for the page's Run history tab (see src/runs.ts).
@@ -37,7 +37,6 @@
 import { appendFile } from "node:fs/promises";
 import pLimit from "p-limit";
 import { backlogCandidates, loadHandledKeys } from "./backlog.js";
-import { pushToApply } from "./board.js";
 import { companyRule, isCandidate, requiresRestrictedStatus } from "./filter.js";
 import { renderDailySummary, sendDailySummary, sendDigest } from "./notify.js";
 import { loadPending, mergePending, savePending, withoutDescription } from "./pending.js";
@@ -326,8 +325,6 @@ async function main(): Promise<void> {
   const listedThisRun = new Map(reports.map((r) => [r.company, r.listed]));
   await writePipeline(WATCHLIST, health, listedThisRun, jevRunUsage, now);
   await savePostings(scored, discoveredNames, now);
-  // Every scored listing also lands in the board's To Apply table; a failure there never fails the run.
-  await pushToApply(scored);
   const runUrl = process.env.GITHUB_RUN_ID
     ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
     : undefined;

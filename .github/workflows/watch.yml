@@ -93,9 +93,6 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
-          # The board's Supabase project; without them the To Apply feed is skipped.
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ONLY: ${{ inputs.only }}
           MAX_AGE_DAYS: ${{ inputs.max_age_days }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
