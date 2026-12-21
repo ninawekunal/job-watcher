@@ -1,0 +1,16 @@
+node_modules/
+.env
+*.log
+
+# Laptop-only helper scripts are kept outside this repo.
+local/
+
+# Private files and run state live in a private S3 bucket (scripts/s3-state.sh), never in this repo.
+profile.md
+watchlist.yaml
+scoring/*
+!scoring/*.example.json
+state/
+runs/
+STATUS.md
+.s3-pulled

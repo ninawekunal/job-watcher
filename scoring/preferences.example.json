@@ -1,0 +1,13 @@
+{
+  "_comment": "Copy to scoring/preferences.json and edit. That file is private and never committed to the public repo.",
+  "skip_restricted_status": false,
+  "blocked_companies": [
+    "example staffing agency"
+  ],
+  "company_rules": {
+    "example corp": {
+      "min_score": 8,
+      "drop_titles": "\\b(principal)\\b"
+    }
+  }
+}

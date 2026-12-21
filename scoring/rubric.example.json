@@ -1,0 +1,123 @@
+{
+  "_comment": "Example rubric. Copy to scoring/rubric.json and rewrite every text for your own profile. The real file is private and never committed. Weights must sum to 100. The model only picks a level per dimension; code does the math and applies the caps. `kunal_profile`, `kunal_details`, `kunal_evidence` and `job_listing` are the names the scorer gives the model for this file's `profile`, profile.md, scoring/evidence.md and the posting.",
+  "profile": "One paragraph on the candidate: years of experience, main stack, domains, location and target level.",
+  "dimensions": {
+    "stack": {
+      "weight": 35,
+      "instructions": "How much does the JD's required core tech stack overlap with `kunal_profile` and `kunal_evidence`?",
+      "criteria": [
+        "No overlap: ...",
+        "Weak overlap: ...",
+        "Partial overlap: ...",
+        "Solid overlap: ...",
+        "Strong overlap: ..."
+      ]
+    },
+    "domain": {
+      "weight": 20,
+      "instructions": "How much does the JD's product domain overlap with `kunal_profile`?",
+      "criteria": [
+        "No overlap: ...",
+        "Adjacent: ...",
+        "Partial: ...",
+        "Solid: ...",
+        "Same domain: ..."
+      ]
+    },
+    "seniority": {
+      "weight": 15,
+      "instructions": "How well does the JD's seniority match `kunal_profile`?",
+      "criteria": [
+        "Mismatch: ...",
+        "Stretch: ...",
+        "Close: ...",
+        "Match: ..."
+      ]
+    },
+    "location": {
+      "weight": 15,
+      "instructions": "How well does the JD's location and work model match `kunal_profile`?",
+      "criteria": [
+        "Mismatch: ...",
+        "Possible: ...",
+        "Good: ...",
+        "Ideal: ..."
+      ]
+    },
+    "comp": {
+      "weight": 10,
+      "instructions": "How does the JD's stated or implied pay compare to the target in `kunal_profile`?",
+      "criteria": [
+        "Well below target: ...",
+        "Below: ...",
+        "At target: ...",
+        "Above: ..."
+      ]
+    },
+    "stage": {
+      "weight": 5,
+      "instructions": "How strong is the company stage and signal for this candidate?",
+      "criteria": [
+        "Weak signal: ...",
+        "Mixed: ...",
+        "Good: ...",
+        "Strong: ..."
+      ]
+    }
+  },
+  "thresholds": {
+    "yes": 70,
+    "maybe": 55
+  },
+  "candidate_years": 5,
+  "caps": {
+    "_comment": "Upper limits on the 0-100 total, applied in code after the model scores the dimensions.",
+    "hard_requirement_missing": 40,
+    "required_years_over": {
+      "min_years": 8,
+      "cap": 50
+    },
+    "labor_certification_ad": 30,
+    "no_description": 60
+  },
+  "lanes": {
+    "_comment": "Fit per base resume. Shown in the digest; does not change the main score.",
+    "frontend": {
+      "label": "Frontend / Full Stack",
+      "resume": "base-frontend",
+      "instructions": "How well does `job_listing` fit the candidate as a frontend or full-stack engineer?",
+      "criteria": [
+        "No fit: ...",
+        "Weak: ...",
+        "Partial: ...",
+        "Good: ...",
+        "Strong: ..."
+      ]
+    },
+    "backend": {
+      "label": "Backend",
+      "resume": "base-backend",
+      "instructions": "How well does `job_listing` fit the candidate as a backend engineer?",
+      "criteria": [
+        "No fit: ...",
+        "Weak: ...",
+        "Partial: ...",
+        "Good: ...",
+        "Strong: ..."
+      ]
+    }
+  },
+  "blocker_question": "Does `job_listing` state a hard requirement that `kunal_profile` clearly cannot meet, such as a required core language or platform never used?",
+  "emphasis_question": "Which one of the experiences in `kunal_details` and `kunal_evidence` should lead the resume for `job_listing`?",
+  "emphasis": {
+    "_comment": "`option` is what the model chooses between; `lead` is the resume advice shown in the digest for that choice.",
+    "project_a": {
+      "option": "Short description of experience A",
+      "lead": "Lead with experience A: the headline result."
+    },
+    "project_b": {
+      "option": "Short description of experience B",
+      "lead": "Lead with experience B: the headline result."
+    }
+  }
+}

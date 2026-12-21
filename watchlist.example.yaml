@@ -1,0 +1,34 @@
+# Companies the watcher scans. Edit this file to add, pause or remove a company.
+# STATUS.md (rewritten after every scheduled run) shows each entry's health: last success, last error, failure streak.
+#
+# Fields:
+#   name       Display name. Must be unique.
+#   type       How to fetch listings:
+#                greenhouse | ashby | lever  -> needs `board` (the slug in the job board URL)
+#                phenom                      -> needs `host` (e.g. careers.united.com)
+#                pinpoint                    -> needs `host` (e.g. jobs.aligntech.com; reads /postings.json)
+#                workday                     -> needs `tenant`, `wd`, `site`; optional `usFacet`
+#                oracle                      -> needs `host`, `siteNumber`, `jobUrlBase`; optional `usFacet`
+#                jibe                        -> needs `origin`, `sitePath`
+#                builtin                     -> custom code in src/sources, named by `key`
+#                manual                      -> not scanned; listed in the daily email as "check by hand"
+#   careers    Careers page link for the "check by hand" list. Defaults to the job board URL when it can be derived.
+#   category   bigtech (default) or startup. Decides the digest section.
+#   enabled    false pauses the entry; it then shows up in the "check by hand" list.
+#   note       Free text: why it is manual or paused, and so on.
+#   referral   Postings skip outreach and land in the digest's "Referral" section with this text (e.g. a colleague refers you).
+#
+# Finding a board slug:
+#   Greenhouse: job-boards.greenhouse.io/<board>   check https://boards-api.greenhouse.io/v1/boards/<board>/jobs
+#   Ashby:      jobs.ashbyhq.com/<board>           check https://api.ashbyhq.com/posting-api/job-board/<board>
+#   Lever:      jobs.lever.co/<board>              check https://api.lever.co/v0/postings/<board>?mode=json
+#   Workday:    <tenant>.wd<N>.myworkdayjobs.com/<site>
+
+companies:
+  # ---------------------------------------------------------------- Startup aggregators
+  - { name: Y Combinator, type: builtin, key: ycombinator, category: startup, careers: "https://www.workatastartup.com/jobs" }
+  - { name: Himalayas, type: builtin, key: himalayas, category: startup, careers: "https://himalayas.app/jobs/countries/united-states" }
+  - { name: HN Who is hiring, type: builtin, key: hn, category: startup, careers: "https://news.ycombinator.com/submitted?id=whoishiring" }
+
+  # ---------------------------------------------------------------- Big tech (custom APIs)
+  - { name: Amazon, type: builtin, key: amazon, careers: "https://www.amazon.jobs/en/search?base_query=frontend+engineer" }
