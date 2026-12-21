@@ -107,6 +107,24 @@ jobs:
         run: bash scripts/s3-state.sh push
         env:
           STATE_BUCKET: ${{ vars.STATE_BUCKET }}
+      # Tells the board a new run file is in the bucket, so it ingests it now instead of at its daily catch-up.
+      # Only after a real upload. The response is thrown away (it can hold error text and this log is public), and a failed
+      # poke never fails the scan: the board's own daily cron picks the file up later.
+      - name: Tell the board a run was uploaded
+        id: poke
+        if: ${{ success() && !inputs.dry_run }}
+        continue-on-error: true
+        run: |
+          if [ -z "$BOARD_INGEST_URL" ] || [ -z "$BOARD_INGEST_SECRET" ]; then
+            echo "Board poke skipped: BOARD_INGEST_URL or BOARD_INGEST_SECRET is not set."
+            exit 0
+          fi
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 90 -X POST -H "Authorization: Bearer $BOARD_INGEST_SECRET" "$BOARD_INGEST_URL")
+          echo "Board answered with status $status."
+          [ "$status" = "200" ]
+        env:
+          BOARD_INGEST_URL: ${{ secrets.BOARD_INGEST_URL }}
+          BOARD_INGEST_SECRET: ${{ secrets.BOARD_INGEST_SECRET }}
       # GitHub disables scheduled workflows in a public repo after 60 days without repository activity, and state no
       # longer lands here as commits. Best effort: re-enabling the workflow through the API is meant to reset that timer.
       # Not yet confirmed over a full 60 days, so check that the schedule is still on in February 2027.

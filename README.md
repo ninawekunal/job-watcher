@@ -67,6 +67,7 @@ Add these under Settings → Secrets and variables → Actions:
 - Variable `STATE_BUCKET`: the private bucket's name.
 - Variable `AWS_REGION`: the bucket's region.
 - Secret `AWS_ROLE_ARN`: an IAM role that trusts GitHub's OIDC provider for this repo's default branch and may list, read and write the bucket.
+- Secrets `BOARD_INGEST_URL` and `BOARD_INGEST_SECRET` (optional): an endpoint to call after each upload, and the bearer secret it expects. Used to tell a dashboard that a new run file is ready.
 
 - `TYPESAFE_API_KEY`: from the TypeSafe dashboard.
 - `GMAIL_USER`: your Gmail address, for example `you@gmail.com`. The digest is sent from it.
