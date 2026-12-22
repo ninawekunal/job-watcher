@@ -14,6 +14,7 @@
  *   product named Manager, ML in a backend or platform title, and "Infrastructure Engineer". Staff titles stay dropped.
  * - When preferences turn on skip_restricted_status, a JD that says it will not sponsor (NO_SPONSORSHIP) is skipped like a
  *   clearance requirement (2026-12-07).
+ *   "Will not pursue visa sponsorship" counts too (2026-12-22): a posting worded that way was scored and emailed.
  * - pageIsStale lets newest-first sources stop paging once a whole page is older than the scoring window plus 2 days (2026-12-17): Actions minutes ran out
  *   because Capital One, Microsoft and Qualcomm paged hundreds of old roles. A backlog sweep (BACKLOG=1) still pages everything.
  * Proven by: src/tests/filter.test.ts (run with `npx tsx --test src/tests/filter.test.ts`). companyRule and drop_titles are not tested;
@@ -172,7 +173,7 @@ const RESTRICTED =
  * "Will sponsor", "sponsorship available" and "visa sponsorship is offered" do not match.
  */
 const NO_SPONSORSHIP =
-  /\b(will not|won'?t|cannot|can'?t|unable to|not able to|not willing to|does not|do not|doesn'?t|is not able to) (be able to |currently |at this time )?(sponsor|offer (visa )?sponsorship|provide (visa )?sponsorship|offer any immigration|provide (any )?immigration)|\bno (visa |work visa |employment visa |immigration )?sponsorship (is |will be )?(available|offered|provided)|\bnot (offer|provide) (visa |immigration |employment visa )?(sponsorship|support)|\bwithout (the need for |requiring )?(current or future |now or in the future )?(visa |employer |immigration )?sponsorship|\b(not|never) require (current or future |now or in the future )?(visa |employer |immigration )?sponsorship/i;
+  /\b(will not|won'?t|cannot|can'?t|unable to|not able to|not willing to|does not|do not|doesn'?t|is not able to) (be able to |currently |at this time )?(sponsor|offer (visa )?sponsorship|provide (visa )?sponsorship|pursue (visa |work visa |employment visa |immigration )?sponsorship|offer any immigration|provide (any )?immigration)|\bno (visa |work visa |employment visa |immigration )?sponsorship (is |will be )?(available|offered|provided)|\bnot (offer|provide) (visa |immigration |employment visa )?(sponsorship|support)|\bwithout (the need for |requiring )?(current or future |now or in the future )?(visa |employer |immigration )?sponsorship|\b(not|never) require (current or future |now or in the future )?(visa |employer |immigration )?sponsorship/i;
 
 export function requiresRestrictedStatus(job: Pick<Job, "title" | "description">, prefs: Preferences = loadPreferences()): string | undefined {
   if (!prefs.skip_restricted_status) return undefined;
