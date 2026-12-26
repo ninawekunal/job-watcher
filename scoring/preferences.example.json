@@ -8,6 +8,9 @@
     "example corp": {
       "min_score": 8,
       "drop_titles": "\\b(principal)\\b"
+    },
+    "example job agency": {
+      "morning_email": true
     }
   }
 }

@@ -60,6 +60,8 @@ export function renderDigest(
   subjectPrefix = "",
   /** The daily summary, when it rides inside this digest. */
   extraHtml = "",
+  /** At most this many roles per company. */
+  perCompanyCap: number = TOP_PER_COMPANY,
 ): { subject: string; html: string } {
   const sorted = [...matches].sort(byScoreThenNewest);
   const top = sorted[0];
@@ -98,10 +100,10 @@ export function renderDigest(
     for (const j of jobs) byCompany.set(j.company, [...(byCompany.get(j.company) ?? []), j]);
     const blocks = [...byCompany.entries()]
       .map(([company, list]) => {
-        const hidden = list.length - TOP_PER_COMPANY;
+        const hidden = list.length - perCompanyCap;
         return `
       <tr><td colspan="2" style="padding:14px 12px 6px;font-size:15px;font-weight:700;color:#111;border-bottom:1px solid #111">${escapeHtml(company)}</td></tr>
-      ${list.slice(0, TOP_PER_COMPANY).map(row).join("")}
+      ${list.slice(0, perCompanyCap).map(row).join("")}
       ${hidden > 0 ? `<tr><td></td><td style="padding:6px 12px;color:#888;font-size:12px">+${hidden} more ${escapeHtml(company)} match${hidden === 1 ? "" : "es"}</td></tr>` : ""}`;
       })
       .join("");
@@ -128,7 +130,7 @@ export function renderDigest(
         : ""
     }
     ${extraHtml}
-    <p style="color:#888;font-size:12px;margin-top:16px">${belowThreshold} other new posting${belowThreshold === 1 ? "" : "s"} scored below the threshold and were skipped.</p>
+    ${belowThreshold > 0 ? `<p style="color:#888;font-size:12px;margin-top:16px">${belowThreshold} other new posting${belowThreshold === 1 ? "" : "s"} scored below the threshold and were skipped.</p>` : ""}
   </div>`;
   return { subject, html };
 }
@@ -150,6 +152,12 @@ export async function sendDigest(
   extraHtml = "",
 ): Promise<void> {
   const { subject, html } = renderDigest(matches, belowThreshold, failing, TOP_IN_EMAIL, subjectPrefix, extraHtml);
+  await sendMail(subject, html);
+}
+
+/** The once-a-day email for companies with `morning_email`. It lists every match, since these roles appear in no other email. */
+export async function sendMorningEmail(matches: PendingMatch[]): Promise<void> {
+  const { subject, html } = renderDigest(matches, 0, [], Infinity, "Morning list: ", "", Infinity);
   await sendMail(subject, html);
 }
 

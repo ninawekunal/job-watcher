@@ -18,6 +18,8 @@ export interface PendingState {
   /** New postings scored below the match bar since the last digest, for the "N other postings" line. */
   belowThreshold: number;
   matches: PendingMatch[];
+  /** When the morning email was last handled, sent or with nothing to send (companies with `morning_email` in the private preferences). */
+  morningSentAt?: string;
 }
 
 function matchKey(job: PendingMatch): string {

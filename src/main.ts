@@ -29,6 +29,8 @@
  *   reposted the same openings every 5-7 days and got emailed twice.
  * - Each scan mails its matches as soon as it finishes (src/email-plan.ts, 2026-12-26). The daily summary rides inside a digest
  *   when there is one.
+ * - A company with `morning_email` in the private preferences is mailed once a day on its own (isMorningEmailDue), and is left out
+ *   of the digest and of the daily summary's near-misses. Its matches still reach the board after every scan.
  * - CLEAR_PENDING=1 (the workflow's `clear_pending` input) drops the matches already waiting for a digest, so matches that
  *   were emailed by hand are not mailed again. It runs inside a scan, so the scan's lock keeps two writers off the state.
  * - Every saved run also writes runs/<time>.json (src/runs.ts), which the workflow uploads for the board to read. The board
@@ -47,7 +49,7 @@ import { appendFile } from "node:fs/promises";
 import pLimit from "p-limit";
 import { backlogCandidates, loadHandledKeys } from "./backlog.js";
 import { companyRule, isCandidate, requiresRestrictedStatus } from "./filter.js";
-import { renderDailySummary, sendDailySummary, sendDigest } from "./notify.js";
+import { renderDailySummary, sendDailySummary, sendDigest, sendMorningEmail } from "./notify.js";
 import { loadPending, mergePending, savePending, withoutDescription } from "./pending.js";
 import { writePipeline } from "./pipeline.js";
 import { savePostings, toSavedPosting } from "./postings.js";
@@ -55,7 +57,7 @@ import { isRepost, loadRecentStartupKeys } from "./repost.js";
 import { runRole, saveRun, saveRunResult, scoredRole, type RunRecord } from "./runs.js";
 import { isScoringBroken } from "./scoring-alarm.js";
 import { jevRunUsage, scoreJob } from "./score.js";
-import { planEmail } from "./email-plan.js";
+import { isMorningEmailDue, planEmail } from "./email-plan.js";
 import { SOURCES, WATCHLIST } from "./sources/index.js";
 import { catchUpStart, isFailedReport, loadDaily, loadFetchFailures, loadHealth, loadSeen, recordFetchFailure, recordRun, saveDaily, saveFetchFailures, saveHealth, saveSeen, seenKey } from "./state.js";
 import { manualChecks, writeStatus } from "./status.js";
@@ -117,6 +119,11 @@ function postingKey(job: Job): string {
   const company = job.company.toLowerCase().replace(/[^a-z0-9]/g, "");
   const title = job.title.toLowerCase().replace(/[^a-z0-9]/g, "");
   return `${company}|${title}`;
+}
+
+/** True for a company whose matches are mailed once each morning instead of after every scan. */
+function goesInMorningEmail(job: { company: string }): boolean {
+  return companyRule(job.company)?.morning_email === true;
 }
 
 interface SourceReport {
@@ -389,17 +396,29 @@ async function main(): Promise<void> {
     ...daily.nearMisses,
     ...scored.filter((j) => j.score < MIN_SCORE).map(({ company, title, url, score, reason }) => ({ company, title, url, score, reason })),
   ]
+    .filter((j) => !goesInMorningEmail(j))
     .sort((a, b) => b.score - a.score)
     .slice(0, 10);
   const hoursSinceSummary = (Date.now() - Date.parse(daily.lastSummaryAt)) / 3_600_000;
   const summaryDue = RUN_KIND === "schedule" && hoursSinceSummary >= 20;
-  const plan = planEmail({ pendingCount: pending.matches.length, scoringBroken, summaryDue });
+  const morningMatches = pending.matches.filter(goesInMorningEmail);
+  const digestMatches = pending.matches.filter((m) => !goesInMorningEmail(m));
+  if (isMorningEmailDue(pending.morningSentAt, Date.now())) {
+    // With nothing waiting, the day still counts as done, so a match found later today waits for tomorrow morning.
+    if (morningMatches.length > 0) await sendMorningEmail(morningMatches);
+    // Saved at once, so a failure in the digest below cannot send this email twice.
+    pending.matches = digestMatches;
+    pending.morningSentAt = new Date().toISOString();
+    await savePending(pending);
+  }
+  const plan = planEmail({ pendingCount: digestMatches.length, scoringBroken, summaryDue });
   const checks = manualChecks(WATCHLIST, health);
   if (plan.digest) {
-    const allFromBacklog = pending.matches.every((m) => m.fromBacklog);
+    const allFromBacklog = digestMatches.every((m) => m.fromBacklog);
     const summaryHtml = plan.foldSummary ? renderDailySummary(daily, checks).html : "";
-    await sendDigest(pending.matches, pending.belowThreshold, failing, allFromBacklog ? "Backlog sweep: " : "", summaryHtml);
-    pending.matches = [];
+    await sendDigest(digestMatches, pending.belowThreshold, failing, allFromBacklog ? "Backlog sweep: " : "", summaryHtml);
+    // Morning-email matches that are not due yet stay in the queue.
+    pending.matches = pending.matches.filter(goesInMorningEmail);
     pending.belowThreshold = 0;
   } else if (plan.summaryAlone) {
     await sendDailySummary(daily, checks);

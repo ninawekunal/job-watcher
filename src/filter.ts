@@ -29,6 +29,8 @@ export interface CompanyRule {
   min_score?: number;
   /** A regex source, tested without case against the title. A match drops the posting. */
   drop_titles?: string;
+  /** True sends this company's matches in one email of its own each morning, and keeps it out of every other email. Used by main.ts. */
+  morning_email?: boolean;
 }
 
 /** The candidate's own filter choices, from the private scoring/preferences.json. */
