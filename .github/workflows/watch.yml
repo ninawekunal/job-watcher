@@ -27,7 +27,7 @@ on:
         default: false
 
 env:
-  # A manual run with as_schedule acts like the cron: browser sources only on the daily run, and it can send the daily summary.
+  # A manual run with as_schedule acts like the cron: browser sources only when they are due, and it can send the daily summary.
   RUN_KIND: ${{ inputs.as_schedule && 'schedule' || github.event_name }}
 
 # The private profile, rubric, watchlist and run state live in a private S3 bucket (scripts/s3-state.sh), so this public repo
@@ -64,12 +64,18 @@ jobs:
         run: bash scripts/s3-state.sh pull
         env:
           STATE_BUCKET: ${{ vars.STATE_BUCKET }}
-      # Only the daily run (00:17 UTC) and manual runs use the browser-driven sources, so skip the browser download otherwise.
-      - name: Install Playwright browser
+      # The browser-driven sources run once a day: on the first scan that starts 20+ hours after their last run.
+      # A fixed 00:17 UTC slot did not work, because GitHub skips scheduled starts and skipped that one for 8 days.
+      - name: Choose browser scan
         run: |
-          if [ "$RUN_KIND" = "workflow_dispatch" ] || [ "$(date -u +%H)" -lt 3 ]; then
-            npx playwright install --with-deps chromium
+          due=$(node --input-type=commonjs -e 'let last = 0; try { last = Date.parse(require("./state/daily.json").lastBrowserRunAt) || 0; } catch {} console.log(Date.now() - last >= 20 * 3600000 ? "1" : "");')
+          if [ "$due" = "1" ] || [ "$RUN_KIND" = "workflow_dispatch" ]; then
+            echo "BROWSER_RUN=1" >> "$GITHUB_ENV"
           fi
+      # Skip the browser download on the scans that do not use it.
+      - name: Install Playwright browser
+        if: env.BROWSER_RUN == '1'
+        run: npx playwright install --with-deps chromium
       - run: npm run typecheck
       # Weekly: the Monday 00:17 UTC run looks for new Greenhouse, Ashby and Lever boards (see "Discovered boards" in the README).
       - name: Discover new company boards

@@ -15,6 +15,9 @@
  *   so a role is scored once and links straight to the application. Matching is exact on company and title, because prefix
  *   matching paired different roles such as "Senior Software Engineer I" and "... II".
  * - Boards found by src/discover.ts never raise failure warnings or enter state/health.json; an empty startup board is normal.
+ * - The browser-driven sources (daily: true) run on the first scan that starts 20+ hours after their last run, not in a fixed
+ *   00:17 UTC slot (2026-12-25): GitHub skipped that slot for 8 days and those sources were never scanned. The workflow
+ *   makes the choice from state/daily.json and passes BROWSER_RUN=1, because it must also install the browser first.
  * - RUN_KIND treats a manual run started with as_schedule like the cron, because GitHub starts the cron ~every 9h, not 3h.
  * - BACKLOG=1 (the Monday 00:17 UTC run, or the workflow's `backlog` input) also scores up to BACKLOG_MAX_SCORED still-open roles
  *   that are older than MAX_AGE_DAYS and were never scored (src/backlog.ts). Their digest subject starts with "Backlog sweep:".
@@ -55,6 +58,8 @@ import type { Job, ScoredJob, Source } from "./types.js";
 const DRY_RUN = process.env.DRY_RUN === "1";
 /** "schedule" for the cron and for manual runs started with as_schedule (the Mac trigger); else GitHub's event name. */
 const RUN_KIND = process.env.RUN_KIND || process.env.GITHUB_EVENT_NAME;
+// Set by the workflow when the browser-driven sources are due (see "Choose browser scan" in watch.yml).
+const BROWSER_RUN = process.env.BROWSER_RUN === "1";
 /** Fetch and filter only: no scoring, email, or state writes. For checking sources locally. */
 const LIST_ONLY = process.env.LIST_ONLY === "1";
 const MIN_SCORE = Number(process.env.MIN_SCORE ?? 7);
@@ -166,8 +171,8 @@ async function collect(
 async function main(): Promise<void> {
   const seen = await loadSeen();
   const fetchFailures = await loadFetchFailures();
-  // The 00:17 UTC run (and any manual or ONLY run) is the daily run that includes browser-driven sources.
-  const dailyRun = new Date().getUTCHours() < 3 || RUN_KIND === "workflow_dispatch" || !!ONLY;
+  // The browser-driven sources run when the workflow says they are due, and on any manual or ONLY run.
+  const dailyRun = BROWSER_RUN || RUN_KIND === "workflow_dispatch" || !!ONLY;
   const sources = SOURCES.filter(
     (s) => (ONLY ? ONLY.includes(s.company.toLowerCase()) : true) && (dailyRun || !s.daily),
   );
@@ -386,6 +391,8 @@ async function main(): Promise<void> {
   // A slot that passes with nothing to send is used up, so a match found later waits for the next slot instead of mailing at once.
   if (slotIsOpen) pending.lastSentAt = new Date().toISOString();
   await savePending(pending);
+  // An ONLY run scans a few companies, so it does not count as the day's browser scan.
+  if (dailyRun && !ONLY) daily.lastBrowserRunAt = new Date().toISOString();
   await saveDaily(daily);
 
   if (watchlistReports.length > 0 && failing.length === watchlistReports.length) throw new Error("Every source failed");

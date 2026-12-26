@@ -56,7 +56,7 @@ The diagrams are generated with [Archify](https://github.com/tt-a1i/archify) and
 ## How it works
 
 1. **Fetch.** Each source in `src/sources/` calls the JSON API behind a company's careers site with a few search terms (`SEARCH_TERMS` in `src/types.ts`).
-   Uber sits behind Cloudflare, so it runs through headless Playwright once a day, on the 00:17 UTC run or any manual run, instead of every run.
+   Uber sits behind Cloudflare, so it runs through headless Playwright once a day, on the first scan that starts 20 or more hours after its last browser scan, or on any manual run, instead of every run.
 2. **Filter.** `src/filter.ts` keeps software, frontend, full-stack and product engineering titles at mid and senior level, located in the SF Bay Area, the Seattle area, or remote in the US.
 3. **Freshness.** Only postings from the last `MAX_AGE_DAYS` (default 2) are scored, because applying within a day or two of posting is what gets a human to read the application.
    Older unseen postings are marked seen without scoring.

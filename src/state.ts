@@ -51,6 +51,8 @@ export interface NearMiss {
 export interface DailyState {
   since: string;
   lastSummaryAt: string;
+  /** When the browser-driven sources last ran in a full scan. Missing until the first such run. */
+  lastBrowserRunAt?: string;
   runs: number;
   scored: number;
   matches: number;
