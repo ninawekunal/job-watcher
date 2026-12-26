@@ -23,6 +23,10 @@ on:
         description: "Also score still-open roles older than 2 days that were never scored (runs weekly on its own)"
         type: boolean
         default: false
+      clear_pending:
+        description: "Drop the matches already waiting for the next digest email (use after sending them by hand)"
+        type: boolean
+        default: false
       as_schedule:
         description: "Behave like a scheduled run (for starting a scan by hand when GitHub runs the cron late)"
         type: boolean
@@ -103,6 +107,7 @@ jobs:
           ONLY: ${{ inputs.only }}
           MAX_AGE_DAYS: ${{ inputs.max_age_days }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+          CLEAR_PENDING: ${{ inputs.clear_pending && '1' || '' }}
           # Weekly backlog sweep: the weekly run also scores still-open roles that were never scored.
           BACKLOG: ${{ inputs.backlog && '1' || env.WEEKLY_RUN }}
       - name: Upload state

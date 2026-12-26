@@ -27,6 +27,8 @@
  *   reposted the same openings every 5-7 days and got emailed twice.
  * - Matches are batched into three digests a day (src/slots.ts, state/pending.json), not mailed per run. The daily summary rides inside
  *   a digest. Only a scoring outage mails at once.
+ * - CLEAR_PENDING=1 (the workflow's `clear_pending` input) drops the matches already waiting for a digest, so matches that
+ *   were emailed by hand are not mailed again. It runs inside a scan, so the scan's lock keeps two writers off the state.
  * - Every saved run also writes runs/<time>.json (src/runs.ts), which the workflow uploads for the board to read. The board
  *   builds its To Apply rows from that file, so the scanner holds no database key and writes to no database.
  * - Every saved run rewrites state/pipeline.json (companies, groups, health, Jev usage) and adds its scored postings
@@ -64,6 +66,8 @@ const RUN_KIND = process.env.RUN_KIND || process.env.GITHUB_EVENT_NAME;
 const BROWSER_RUN = process.env.BROWSER_RUN === "1";
 // Set by the workflow on the first scheduled scan of the week (see "Choose weekly steps" in watch.yml).
 const WEEKLY_RUN = process.env.WEEKLY_RUN === "1";
+// Set by the workflow's `clear_pending` input.
+const CLEAR_PENDING = process.env.CLEAR_PENDING === "1";
 /** Fetch and filter only: no scoring, email, or state writes. For checking sources locally. */
 const LIST_ONLY = process.env.LIST_ONLY === "1";
 const MIN_SCORE = Number(process.env.MIN_SCORE ?? 7);
@@ -310,6 +314,12 @@ async function main(): Promise<void> {
   // Matches wait in state/pending.json for the next digest slot (src/slots.ts). It is saved before any mail goes out, so a
   // mail failure loses nothing, and it is cleared only after the digest was sent.
   const pending = await loadPending();
+  // A manual run can drop the matches that are already waiting, for when they were sent by hand. This run's own matches stay.
+  if (CLEAR_PENDING) {
+    console.log(`Dropped ${pending.matches.length} waiting matches from the digest queue.`);
+    pending.matches = [];
+    pending.belowThreshold = 0;
+  }
   const backlogKeys = new Set(backlogQueue.map((j) => `${j.source ?? j.company}:${j.id}`));
   const newMatches = matches.map((job) => {
     const waiting = withoutDescription(job);
