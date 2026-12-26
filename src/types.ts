@@ -36,6 +36,8 @@ export interface Source {
   daily?: boolean;
   /** Found by src/discover.ts rather than listed in watchlist.yaml. Its failures do not raise warnings. */
   discovered?: boolean;
+  /** From watchlist.yaml `may_be_empty`: listing zero jobs is believed, not reported as a failure. */
+  mayBeEmpty?: boolean;
   /** Fetch listings relevant to our search terms. Location filtering happens later. */
   list(): Promise<Job[]>;
   /** Optional detail fetch for sources whose listing API omits the description. */

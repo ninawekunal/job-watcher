@@ -16,6 +16,7 @@
 #   careers    Careers page link for the "check by hand" list. Defaults to the job board URL when it can be derived.
 #   category   bigtech (default) or startup. Decides the digest section.
 #   enabled    false pauses the entry; it then shows up in the "check by hand" list.
+#   may_be_empty  true if the board can really have no jobs. Otherwise zero jobs counts as a failed scan.
 #   note       Free text: why it is manual or paused, and so on.
 #   referral   Postings skip outreach and land in the digest's "Referral" section with this text (e.g. a colleague refers you).
 #

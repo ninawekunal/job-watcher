@@ -1,3 +1,10 @@
+/**
+ * Review guide
+ * Read first: manualChecks, writeStatus.
+ * Decisions:
+ * - A working source that lists nothing shows "no open jobs". Only a `may_be_empty` source can get there; others count as failing.
+ * Proven by: not tested; checked by writing STATUS.md from the real state.
+ */
 import { writeFile } from "node:fs/promises";
 import { careersUrl, type WatchEntry } from "./sources/index.js";
 import type { HealthState } from "./state.js";
@@ -46,7 +53,9 @@ export async function writeStatus(watchlist: WatchEntry[], health: HealthState, 
             ? "not run yet"
             : h.failStreak > 0
               ? `failing (${h.failStreak})`
-              : "ok";
+              : h.listed === 0
+                ? "ok, no open jobs"
+                : "ok";
     const url = careersUrl(e);
     return `| ${url ? `[${cell(e.name)}](${url})` : cell(e.name)} | ${e.type}${e.key ? `:${e.key}` : ""} | ${status} | ${h?.listed ?? ""} | ${day(h?.lastOkAt)} | ${cell(h?.failStreak ? (h.lastError ?? "") : "")} | ${cell(e.note ?? "")} |`;
   });

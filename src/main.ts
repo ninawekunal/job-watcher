@@ -11,6 +11,8 @@
  * - A company is bootstrapping from its first run until BOOTSTRAP_WINDOW_DAYS later. Then postings up to BOOTSTRAP_MAX_AGE_DAYS old
  *   are scored, so roles already listed when it was added are not lost. The window (not just "no entries") lets backlog
  *   that did not fit under MAX_SCORED_PER_RUN, or whose scoring failed, be picked up by the next runs instead of marked old.
+ * - A source that is back after more than a day without a good scan scores roles posted since that last good scan, up to
+ *   BOOTSTRAP_MAX_AGE_DAYS back (catchUpStart in src/state.ts). Without this, roles posted during an outage waited for the weekly sweep.
  * - An aggregator copy (Himalayas, YC, HN) of a posting that the company's own board also lists is dropped and marked seen,
  *   so a role is scored once and links straight to the application. Matching is exact on company and title, because prefix
  *   matching paired different roles such as "Senior Software Engineer I" and "... II".
@@ -55,7 +57,7 @@ import { isScoringBroken } from "./scoring-alarm.js";
 import { jevRunUsage, scoreJob } from "./score.js";
 import { planEmail } from "./email-plan.js";
 import { SOURCES, WATCHLIST } from "./sources/index.js";
-import { loadDaily, loadFetchFailures, loadHealth, loadSeen, recordFetchFailure, recordRun, saveDaily, saveFetchFailures, saveHealth, saveSeen, seenKey } from "./state.js";
+import { catchUpStart, isFailedReport, loadDaily, loadFetchFailures, loadHealth, loadSeen, recordFetchFailure, recordRun, saveDaily, saveFetchFailures, saveHealth, saveSeen, seenKey } from "./state.js";
 import { manualChecks, writeStatus } from "./status.js";
 import type { Job, ScoredJob, Source } from "./types.js";
 
@@ -94,14 +96,18 @@ const ONLY = ONLY_LIST.length > 0 ? ONLY_LIST : undefined;
 
 /**
  * Postings with a date are fresh if posted within MAX_AGE_DAYS, or within BOOTSTRAP_MAX_AGE_DAYS while the company is bootstrapping.
+ * After an outage they are also fresh if posted since the last good scan (`catchUpFromMs`), with MAX_AGE_DAYS to spare.
  * Postings without a date (Meta) are fresh unless this is the company's very first run, when we cannot tell how old they are.
  */
-function isRecent(job: Job, companyBootstrapping: boolean, companyFirstRun: boolean): boolean {
+function isRecent(job: Job, companyBootstrapping: boolean, companyFirstRun: boolean, catchUpFromMs: number | undefined): boolean {
   const posted = job.postedAt ? Date.parse(job.postedAt) : NaN;
   if (Number.isNaN(posted)) return !companyFirstRun;
   let maxAgeDays = MAX_AGE_DAYS;
   if (companyBootstrapping) {
     maxAgeDays = Math.max(MAX_AGE_DAYS, BOOTSTRAP_MAX_AGE_DAYS);
+  } else if (catchUpFromMs !== undefined) {
+    const daysSinceLastGoodScan = (Date.now() - catchUpFromMs) / (24 * 60 * 60 * 1000);
+    maxAgeDays = Math.min(daysSinceLastGoodScan + MAX_AGE_DAYS, BOOTSTRAP_MAX_AGE_DAYS);
   }
   return Date.now() - posted <= maxAgeDays * 24 * 60 * 60 * 1000;
 }
@@ -120,12 +126,15 @@ interface SourceReport {
   fresh: number;
   stale: number;
   error?: string;
+  /** The source is trusted when it lists nothing (watchlist.yaml `may_be_empty`). */
+  mayBeEmpty?: boolean;
 }
 
 async function collect(
   source: Source,
   seen: Record<string, string>,
   handledKeys: Set<string>,
+  catchUpFromMs: number | undefined,
 ): Promise<{ report: SourceReport; candidates: Job[]; fresh: Job[]; stale: Job[]; backlog: Job[] }> {
   try {
     // A few listing APIs occasionally return a posting with no title; skip it rather than fail the whole source.
@@ -142,8 +151,8 @@ async function collect(
     const firstRun = firstSeenTimes.length === 0;
     // The earliest seen date is when the company's first run happened.
     const bootstrapping = firstRun || Date.now() - Math.min(...firstSeenTimes) < BOOTSTRAP_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-    const fresh = unseen.filter((j) => isRecent(j, bootstrapping, firstRun));
-    let stale = unseen.filter((j) => !isRecent(j, bootstrapping, firstRun));
+    const fresh = unseen.filter((j) => isRecent(j, bootstrapping, firstRun, catchUpFromMs));
+    let stale = unseen.filter((j) => !isRecent(j, bootstrapping, firstRun, catchUpFromMs));
     // Backlog sweep: old roles that are still open and were never scored. They are scored below instead of being called stale.
     let backlog: Job[] = [];
     if (BACKLOG) {
@@ -159,6 +168,7 @@ async function collect(
         candidates: candidates.length,
         fresh: fresh.length,
         stale: stale.length,
+        ...(source.mayBeEmpty ? { mayBeEmpty: true } : {}),
       },
       candidates,
       fresh,
@@ -188,7 +198,8 @@ async function main(): Promise<void> {
   const bySource = new Map(sources.map((s) => [s.company, s]));
 
   const handledKeys = BACKLOG ? await loadHandledKeys() : new Set<string>();
-  const collected = await Promise.all(sources.map((s) => collect(s, seen, handledKeys)));
+  const health = await loadHealth();
+  const collected = await Promise.all(sources.map((s) => collect(s, seen, handledKeys, catchUpStart(health[s.company], Date.now()))));
   const reports = collected.map((c) => c.report);
   const now = new Date().toISOString();
 
@@ -293,8 +304,8 @@ async function main(): Promise<void> {
   const discoveredNames = new Set(sources.filter((s) => s.discovered).map((s) => s.company));
   // Discovered boards are best effort: a small company emptying its board should not raise a warning.
   const watchlistReports = reports.filter((r) => !discoveredNames.has(r.company));
-  // A source listing zero jobs almost always means its API changed, so treat it as broken.
-  const failing = watchlistReports.filter((r) => r.error || r.listed === 0);
+  // A source listing zero jobs almost always means its API changed, so it counts as broken unless it may be empty.
+  const failing = watchlistReports.filter(isFailedReport);
   // If every scoring call failed (e.g. out of API credits), nothing can ever match. Alert instead of passing silently.
   // Restricted and fetch-failed roles never reached the scorer, so only real scoring calls can mean an outage.
   const scoringBroken = isScoringBroken(scoringCallsMade, scored.length);
@@ -336,7 +347,6 @@ async function main(): Promise<void> {
   }
   await saveFetchFailures(fetchFailures);
 
-  const health = await loadHealth();
   recordRun(health, watchlistReports, now);
   await saveHealth(health);
   await writeStatus(WATCHLIST, health, now);
