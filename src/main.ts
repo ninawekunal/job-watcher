@@ -25,8 +25,8 @@
  *   that are older than MAX_AGE_DAYS and were never scored (src/backlog.ts). Their digest subject starts with "Backlog sweep:".
  * - A startup posting that repeats a title and location scored in the last 30 days is dropped as a duplicate (src/repost.ts): Clera
  *   reposted the same openings every 5-7 days and got emailed twice.
- * - Matches are batched into three digests a day (src/slots.ts, state/pending.json), not mailed per run. The daily summary rides inside
- *   a digest. Only a scoring outage mails at once.
+ * - Each scan mails its matches as soon as it finishes (src/email-plan.ts, 2026-12-26). The daily summary rides inside a digest
+ *   when there is one.
  * - CLEAR_PENDING=1 (the workflow's `clear_pending` input) drops the matches already waiting for a digest, so matches that
  *   were emailed by hand are not mailed again. It runs inside a scan, so the scan's lock keeps two writers off the state.
  * - Every saved run also writes runs/<time>.json (src/runs.ts), which the workflow uploads for the board to read. The board
@@ -53,7 +53,7 @@ import { isRepost, loadRecentStartupKeys } from "./repost.js";
 import { runRole, saveRun, saveRunResult, scoredRole, type RunRecord } from "./runs.js";
 import { isScoringBroken } from "./scoring-alarm.js";
 import { jevRunUsage, scoreJob } from "./score.js";
-import { planEmail, slotPassed } from "./slots.js";
+import { planEmail } from "./email-plan.js";
 import { SOURCES, WATCHLIST } from "./sources/index.js";
 import { loadDaily, loadFetchFailures, loadHealth, loadSeen, recordFetchFailure, recordRun, saveDaily, saveFetchFailures, saveHealth, saveSeen, seenKey } from "./state.js";
 import { manualChecks, writeStatus } from "./status.js";
@@ -311,8 +311,8 @@ async function main(): Promise<void> {
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
 
   if (DRY_RUN) return;
-  // Matches wait in state/pending.json for the next digest slot (src/slots.ts). It is saved before any mail goes out, so a
-  // mail failure loses nothing, and it is cleared only after the digest was sent.
+  // Matches are saved in state/pending.json before any mail goes out and cleared only after the digest was sent, so a mail
+  // failure loses nothing: the next scan sends them.
   const pending = await loadPending();
   // A manual run can drop the matches that are already waiting, for when they were sent by hand. This run's own matches stay.
   if (CLEAR_PENDING) {
@@ -383,8 +383,7 @@ async function main(): Promise<void> {
     .slice(0, 10);
   const hoursSinceSummary = (Date.now() - Date.parse(daily.lastSummaryAt)) / 3_600_000;
   const summaryDue = RUN_KIND === "schedule" && hoursSinceSummary >= 20;
-  const slotIsOpen = slotPassed(Date.parse(pending.lastSentAt), Date.now());
-  const plan = planEmail({ slotPassed: slotIsOpen, pendingCount: pending.matches.length, scoringBroken, summaryDue });
+  const plan = planEmail({ pendingCount: pending.matches.length, scoringBroken, summaryDue });
   const checks = manualChecks(WATCHLIST, health);
   if (plan.digest) {
     const allFromBacklog = pending.matches.every((m) => m.fromBacklog);
@@ -395,15 +394,12 @@ async function main(): Promise<void> {
   } else if (plan.summaryAlone) {
     await sendDailySummary(daily, checks);
   } else if (plan.alertNow) {
-    // Scoring is down: do not wait for a slot.
     await sendDigest([], 0, failing);
   }
   if (plan.foldSummary || plan.summaryAlone) {
     const summarySentAt = new Date().toISOString();
     Object.assign(daily, { since: summarySentAt, lastSummaryAt: summarySentAt, runs: 0, scored: 0, matches: 0, nearMisses: [] });
   }
-  // A slot that passes with nothing to send is used up, so a match found later waits for the next slot instead of mailing at once.
-  if (slotIsOpen) pending.lastSentAt = new Date().toISOString();
   await savePending(pending);
   // An ONLY run scans a few companies, so it does not count as the day's browser scan.
   if (dailyRun && !ONLY) daily.lastBrowserRunAt = new Date().toISOString();

@@ -6,7 +6,7 @@ import type { PendingMatch } from "./pending.js";
 
 /** Keeps one company from flooding the digest. The Actions run summary still lists every match. */
 const TOP_PER_COMPANY = 3;
-/** At most this many roles in one email, across both sections. Digests are batched three a day, so one holds several runs of matches. */
+/** At most this many roles in one email, across both sections. */
 const TOP_IN_EMAIL = 10;
 
 export interface FailingSource {
