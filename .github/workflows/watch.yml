@@ -2,9 +2,11 @@ name: Job watcher
 
 on:
   schedule:
-    # Every 6 hours (was 3: the 3-hour schedule plus the Mac trigger used up the free 2,000 Actions minutes by Dec 17), offset from the top of the hour to avoid GitHub's cron congestion.
+    # Every 3 hours, offset from the top of the hour to avoid GitHub's cron congestion. It was 6 hours from 2026-12-17 to
+    # 2026-12-25 to save Actions minutes; the repo is public now, so minutes are free, and GitHub starts only about half of
+    # the scheduled runs, so more starts means fewer long gaps.
     # Applying within a day or two of posting is what gets a human to read the application.
-    - cron: "17 */6 * * *"
+    - cron: "17 */3 * * *"
   workflow_dispatch:
     inputs:
       only:

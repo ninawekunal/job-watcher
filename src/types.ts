@@ -32,7 +32,7 @@ export interface Source {
   /** From watchlist.yaml `referral`: matches go to the digest's Referral section with this note. */
   referral?: string;
   category?: Category;
-  /** Browser-driven sources are slower and more fragile, so they run once a day instead of every 6 hours. */
+  /** Browser-driven sources are slower and more fragile, so they run once a day instead of every 3 hours. */
   daily?: boolean;
   /** Found by src/discover.ts rather than listed in watchlist.yaml. Its failures do not raise warnings. */
   discovered?: boolean;

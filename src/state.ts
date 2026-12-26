@@ -47,7 +47,7 @@ export interface NearMiss {
   reason: string;
 }
 
-/** Totals since the last daily summary email, carried across the 6-hourly runs. */
+/** Totals since the last daily summary email, carried across the 3-hourly runs. */
 export interface DailyState {
   since: string;
   lastSummaryAt: string;

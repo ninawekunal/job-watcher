@@ -91,7 +91,7 @@ interface MicrosoftPosition {
 
 /**
  * Microsoft: Eightfold PCSX API. It rate-limits hard (429 after ~10 quick calls), so requests are
- * spaced out and only the newest pages are read. Runs every 6 hours, so new roles are always near the top.
+ * spaced out and only the newest pages are read. Runs every 3 hours, so new roles are always near the top.
  */
 export function microsoft(): Source {
   return eightfoldPcsx("Microsoft", "https://apply.careers.microsoft.com", "microsoft.com");

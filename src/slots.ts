@@ -4,7 +4,7 @@
  * Decisions:
  * - Three batched digest slots a day (8:00, 12:00 and 17:00 Pacific, 2026-12-16) instead of one email per run,
  *   which was about 5 digests a day. A run mails only if a slot time has passed since the last digest.
- *   Runs are 6 hours apart (changed from 3 on 2026-12-17 to stay inside the free Actions minutes), so a digest lands within about 6 hours after its slot.
+ *   Runs are scheduled 3 hours apart, but GitHub skips about half of them, so a digest lands within about 3 to 6 hours after its slot.
  * - The daily summary rides inside the digest of that run, so it never makes a fourth email. A scoring outage is the one
  *   immediate email, because waiting for a slot would hide it.
  * - Failing sources never trigger mail on their own; they ride along with a digest and sit in the summary's "Check by hand".

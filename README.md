@@ -1,6 +1,6 @@
 # job-watcher
 
-Scans big-tech and startup career sites every 6 hours, scores each new role against a private candidate profile, and emails the ones that fit.
+Scans big-tech and startup career sites every 3 hours, scores each new role against a private candidate profile, and emails the ones that fit.
 
 The code is public. The candidate profile, scoring rubric, watchlist and run state are private and live in an S3 bucket.
 
@@ -18,7 +18,7 @@ Everything private (the candidate profile, the watchlist, the scoring rules and 
 
 | Part | What it does | Where |
 |---|---|---|
-| GitHub schedule | Starts a run every 6 hours at minute 17 (UTC). A manual run starts the same job. | `.github/workflows/watch.yml` |
+| GitHub schedule | Starts a run every 3 hours at minute 17 (UTC). A manual run starts the same job. | `.github/workflows/watch.yml` |
 | Workflow job | Runs the steps in order. Only one run at a time, so two runs never write state at once. | `.github/workflows/watch.yml` |
 | AWS role (OIDC) | The job swaps a short-lived GitHub token for a short-lived AWS session. No AWS key is stored in GitHub. | `permissions: id-token: write` |
 | `s3-state.sh` | `pull` downloads the private files and state before the scan. `push` uploads state and run files after it. | `scripts/s3-state.sh` |
@@ -33,7 +33,7 @@ Dashed arrows are the optional dashboard hand-off and the AWS login.
 
 ![One scan run: trigger, log in to AWS, pull from S3, scan career sites, upload to S3, tell the dashboard, keep the schedule alive, with two failure paths](docs/diagrams/scan-run.svg)
 
-1. **Trigger.** The cron fires every 6 hours, or someone starts a run by hand.
+1. **Trigger.** The cron fires every 3 hours, or someone starts a run by hand.
 2. **Log in to AWS.** The job takes on a role through OIDC.
 3. **Pull from S3.** The private files and the state are downloaded.
    If a required file is missing or empty, the run stops here: no scan and no upload.

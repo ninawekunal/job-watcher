@@ -1258,15 +1258,15 @@ opened. The complete license is preserved in
         </g>
 
         <!-- Components -->
-        <g id="node-cron" data-node-id="cron" data-node-label="GitHub schedule" tabindex="0" role="button" aria-label="Focus GitHub schedule, Every 6 hours at :17 UTC, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="Every 6 hours at :17 UTC" data-node-context="Architecture component" data-node-card="">
-          <title>GitHub schedule · Every 6 hours at :17 UTC · Architecture component</title>
+        <g id="node-cron" data-node-id="cron" data-node-label="GitHub schedule" tabindex="0" role="button" aria-label="Focus GitHub schedule, Every 3 hours at :17 UTC, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="Every 3 hours at :17 UTC" data-node-context="Architecture component" data-node-card="">
+          <title>GitHub schedule · Every 3 hours at :17 UTC · Architecture component</title>
           <rect x="421" y="69" width="208" height="72" rx="8" class="c-mask"/>
           <rect x="421" y="69" width="208" height="72" rx="8" class="c-external" data-animate="node" style="--step: 0; --flow-node-name: archify-relay-node-0;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="clock" class="semantic-sigil s-external" transform="translate(433 97) scale(1)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <circle cx="8" cy="8" r="6"/><path d="M8 4v4l3 2"/>
           </g>
           <text data-node-label="" x="459" y="97" class="t-primary" font-size="13.5" font-weight="600" text-anchor="start" data-card-width="164">GitHub schedule</text>
-          <text x="459" y="121" class="t-muted" font-size="11" text-anchor="start" data-card-width="164"><tspan x="459" dy="-8">Every 6 hours </tspan><tspan x="459" dy="16">at :17 UTC</tspan></text>
+          <text x="459" y="121" class="t-muted" font-size="11" text-anchor="start" data-card-width="164"><tspan x="459" dy="-8">Every 3 hours </tspan><tspan x="459" dy="16">at :17 UTC</tspan></text>
         </g>
 
         <g id="node-job" data-node-id="job" data-node-label="Workflow job" tabindex="0" role="button" aria-label="Focus Workflow job, watch.yml, one run at a time, GitHub Actions runner (public repo, code only)" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="watch.yml, one run at a time" data-node-tag="orchestrator" data-node-context="GitHub Actions runner (public repo, code only)" data-node-card="">
