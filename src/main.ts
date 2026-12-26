@@ -19,7 +19,9 @@
  *   00:17 UTC slot (2026-12-25): GitHub skipped that slot for 8 days and those sources were never scanned. The workflow
  *   makes the choice from state/daily.json and passes BROWSER_RUN=1, because it must also install the browser first.
  * - RUN_KIND treats a manual run started with as_schedule like the cron, because GitHub starts the cron ~every 9h, not 3h.
- * - BACKLOG=1 (the Monday 00:17 UTC run, or the workflow's `backlog` input) also scores up to BACKLOG_MAX_SCORED still-open roles
+ * - The weekly steps run on the first scheduled scan of each week, chosen by the workflow from state/daily.json (WEEKLY_RUN=1),
+ *   for the same reason as the browser sources: GitHub can skip any fixed slot.
+ * - BACKLOG=1 (the weekly run, or the workflow's `backlog` input) also scores up to BACKLOG_MAX_SCORED still-open roles
  *   that are older than MAX_AGE_DAYS and were never scored (src/backlog.ts). Their digest subject starts with "Backlog sweep:".
  * - A startup posting that repeats a title and location scored in the last 30 days is dropped as a duplicate (src/repost.ts): Clera
  *   reposted the same openings every 5-7 days and got emailed twice.
@@ -60,6 +62,8 @@ const DRY_RUN = process.env.DRY_RUN === "1";
 const RUN_KIND = process.env.RUN_KIND || process.env.GITHUB_EVENT_NAME;
 // Set by the workflow when the browser-driven sources are due (see "Choose browser scan" in watch.yml).
 const BROWSER_RUN = process.env.BROWSER_RUN === "1";
+// Set by the workflow on the first scheduled scan of the week (see "Choose weekly steps" in watch.yml).
+const WEEKLY_RUN = process.env.WEEKLY_RUN === "1";
 /** Fetch and filter only: no scoring, email, or state writes. For checking sources locally. */
 const LIST_ONLY = process.env.LIST_ONLY === "1";
 const MIN_SCORE = Number(process.env.MIN_SCORE ?? 7);
@@ -393,6 +397,7 @@ async function main(): Promise<void> {
   await savePending(pending);
   // An ONLY run scans a few companies, so it does not count as the day's browser scan.
   if (dailyRun && !ONLY) daily.lastBrowserRunAt = new Date().toISOString();
+  if (WEEKLY_RUN) daily.lastWeeklyRunAt = new Date().toISOString();
   await saveDaily(daily);
 
   if (watchlistReports.length > 0 && failing.length === watchlistReports.length) throw new Error("Every source failed");

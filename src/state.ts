@@ -53,6 +53,8 @@ export interface DailyState {
   lastSummaryAt: string;
   /** When the browser-driven sources last ran in a full scan. Missing until the first such run. */
   lastBrowserRunAt?: string;
+  /** When the weekly steps (board discovery, backlog sweep) last ran. Missing until the first such run. */
+  lastWeeklyRunAt?: string;
   runs: number;
   scored: number;
   matches: number;

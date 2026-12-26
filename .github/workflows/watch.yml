@@ -77,21 +77,20 @@ jobs:
         if: env.BROWSER_RUN == '1'
         run: npx playwright install --with-deps chromium
       - run: npm run typecheck
-      # Weekly: the Monday 00:17 UTC run looks for new Greenhouse, Ashby and Lever boards (see "Discovered boards" in the README).
+      # The weekly steps run on the first scheduled scan of each week (weeks start Monday 00:00 UTC), read from the saved state.
+      # A fixed Monday 00:17 UTC slot did not work, because GitHub skips scheduled starts.
+      - name: Choose weekly steps
+        run: |
+          due=$(node --input-type=commonjs -e 'let last = 0; try { last = Date.parse(require("./state/daily.json").lastWeeklyRunAt) || 0; } catch {} const now = new Date(); const daysSinceMonday = (now.getUTCDay() + 6) % 7; const weekStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - daysSinceMonday); console.log(last < weekStart ? "1" : "");')
+          if [ "$due" = "1" ] && [ "$RUN_KIND" = "schedule" ]; then
+            echo "WEEKLY_RUN=1" >> "$GITHUB_ENV"
+          fi
+      # Weekly: look for new Greenhouse, Ashby and Lever boards (see "Discovered boards" in the README).
       - name: Discover new company boards
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && env.WEEKLY_RUN == '1' }}
         # A discovery failure (Himalayas down, say) must not cancel the scan below.
         continue-on-error: true
-        run: |
-          if [ "$(date -u +%u)" = "1" ] && [ "$(date -u +%H)" -lt 3 ]; then
-            npm run discover
-          fi
-      # Weekly backlog sweep: the Monday 00:17 UTC run also scores still-open roles that were never scored.
-      - name: Choose backlog sweep
-        run: |
-          if [ "$RUN_KIND" = "schedule" ] && [ "$(date -u +%u)" = "1" ] && [ "$(date -u +%H)" -lt 3 ]; then
-            echo "WEEKLY_BACKLOG=1" >> "$GITHUB_ENV"
-          fi
+        run: npm run discover
       - name: Scan career sites
         run: npm start
         env:
@@ -102,7 +101,8 @@ jobs:
           ONLY: ${{ inputs.only }}
           MAX_AGE_DAYS: ${{ inputs.max_age_days }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
-          BACKLOG: ${{ inputs.backlog && '1' || env.WEEKLY_BACKLOG }}
+          # Weekly backlog sweep: the weekly run also scores still-open roles that were never scored.
+          BACKLOG: ${{ inputs.backlog && '1' || env.WEEKLY_RUN }}
       - name: Upload state
         # always(): main.ts saves state before it throws "Every source failed" or "Every scoring call failed", and that state
         # must not be lost. The pull check stops a failed download from overwriting good state with empty state.

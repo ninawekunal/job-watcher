@@ -46,7 +46,7 @@ Dashed arrows are the optional dashboard hand-off and the AWS login.
    It only runs when every earlier step passed, it is skipped when its two secrets are unset, and a failed call never fails the run.
 7. **Keep the schedule alive.** The workflow re-enables itself, because GitHub turns off schedules in public repos after 60 days without activity.
 
-The Monday 00:17 UTC run does two extra things: it looks for new company boards, and it scores older open roles that were never scored.
+The first scheduled run of each week (weeks start Monday 00:00 UTC) does two extra things: it looks for new company boards, and it scores older open roles that were never scored.
 
 Each run file is named by the run's start time, so the names sort by time.
 That lets a reader ask S3 for "everything after my cursor" and ingest each run exactly once.
@@ -95,7 +95,7 @@ It takes the company slugs from the Himalayas search, which already drops agenci
 It tries each slug, as-is and without dashes, on Greenhouse, then Ashby, then Lever, and keeps the first board that lists at least one job.
 A Greenhouse board must also carry the same company name, which rejects slug collisions.
 New boards go to `state/discovered.json`, never to `watchlist.yaml`, and names or boards already in either file are skipped.
-The workflow runs discovery on the Monday 00:17 UTC run, and the file is uploaded with the rest of the state.
+The workflow runs discovery on the first scheduled run of each week, and the file is uploaded with the rest of the state.
 Every run then fetches all enabled discovered boards with the same board code, as startups, after the watch list, so they share the `MAX_SCORED_PER_RUN` cap and the curated companies are scored first.
 Every discovered company also posts on Himalayas, so the runner drops an aggregator copy (Himalayas, Y Combinator, HN) of any posting the company's own board lists with the same title, ignoring case and punctuation, and marks it seen. The role is scored once, from the board, which links straight to the application.
 A discovered board that fails or lists zero jobs raises no warning and is not tracked in `STATUS.md`.
