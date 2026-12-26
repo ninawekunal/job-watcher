@@ -70,6 +70,7 @@ The diagrams are generated with [Archify](https://github.com/tt-a1i/archify) and
    `npx tsx scripts/rescore.ts` rescores a fixed set of known good and bad postings, to check any scoring change.
 6. **Notify.** Postings scoring at least `MIN_SCORE` (default 7) go out in a Gmail digest as soon as the scan finishes (see `src/email-plan.ts`), with the daily summary inside one of them. A scan with no matches sends nothing, unless the daily summary is due or scoring is down. A digest holds the 10 best, grouped by company, each with its posting age, a 0-10 fit per base-resume lane (Frontend / Full Stack, Backend Infra + API, Product Eng / FDE, AI Agents; defined under `lanes` in `scoring/rubric.json`), and the v3 base resume to start from. Lane fit is shown only; the main score still decides what gets emailed.
    The Actions run summary holds counts only, because the repo is public: scores, reasons and resume advice go to the email digest.
+   If a source was down for more than a day, its next good scan also scores the roles posted since its last good one.
    If a source fails or lists zero jobs, the digest includes a warning, and there is a standalone warning email at most once a day.
    If every scoring call fails (for example, the TypeSafe key is missing or out of quota), the run emails an alert and fails.
    Once a day (the first scheduled run 20+ hours after the last one) a short summary email goes out with runs, postings scored, matches and the top 3 near-misses, so quiet days are visible.
@@ -81,6 +82,7 @@ The diagrams are generated with [Archify](https://github.com/tt-a1i/archify) and
 `watchlist.yaml` lists every company and how to fetch it: Greenhouse, Ashby, Lever or Phenom boards, Workday, Oracle Recruiting Cloud, Jibe (iCIMS), custom code (`builtin`), or `manual` for companies with no usable API.
 The comments at the top of the file show the fields and how to find a board slug.
 Set `enabled: false` to pause an entry.
+Set `may_be_empty: true` for a company whose board can really have no jobs; any other company listing zero jobs counts as a failed scan.
 Set `referral: "<note>"` for a company where someone refers you: its matches (score 5 and up, `REFERRAL_MIN_SCORE`) go to a separate Referral section of the digest with that note, and do not count toward the 5-match cap.
 Meta and Uber load through a headless browser on the daily run.
 Ashby boards with the public posting API turned off (Whatnot) are read through the jobs page's GraphQL endpoint instead; those postings carry no date. Qualcomm uses the same rate-limited Eightfold PCSX API as Microsoft.

@@ -1,10 +1,15 @@
 /**
  * Review guide
- * Read first: recordFetchFailure.
+ * Read first: catchUpStart, recordRun, recordFetchFailure.
  * Decisions:
+ * - After more than a day without a good scan, a source looks back to its last good scan (catchUpStart), because the roles
+ *   posted in between are already too old for the normal 2-day window. The look-back stays open for 2 days after the source
+ *   returns, so roles that did not fit in the first run, or failed to score, are picked up by the next ones.
+ * - An empty board counts as failing, because it usually means the feed changed. Only a source marked `may_be_empty` in
+ *   watchlist.yaml is trusted when it lists nothing (Spotify, whose own site also lists 0 jobs, 2026-12-26).
  * - Failed description fetches are counted in state/fetch-failures.json, not in seen.json: every value in seen.json must be
  *   a date, because main.ts and saveSeen run Date.parse on them.
- * Proven by: not tested; checked with a stub describe that always throws (see the PR body).
+ * Proven by: not tested; the catch-up was checked with a simulated outage, the fetch retry with a stub describe that always throws (see the PR body).
  */
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -85,7 +90,16 @@ export interface SourceHealth {
   /** Consecutive runs that errored or listed zero jobs. 0 when the last run was fine. */
   failStreak: number;
   listed: number;
+  /** Set when the source comes back after a gap: score roles posted since `catchUpFrom`, until `catchUpUntil`. */
+  catchUpFrom?: string;
+  catchUpUntil?: string;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A shorter gap needs no catch-up: roles posted during it still fit in the normal 2-day window. */
+const CATCH_UP_AFTER_DAYS = 1;
+/** How long the look-back stays open once the source is back. */
+const CATCH_UP_WINDOW_DAYS = 2;
 
 export type HealthState = Record<string, SourceHealth>;
 
@@ -102,15 +116,58 @@ export async function saveHealth(state: HealthState): Promise<void> {
   await writeFile(HEALTH_PATH, JSON.stringify(sorted, null, 2) + "\n");
 }
 
-/** Records one run's outcome per source. A source listing zero jobs counts as failing, like the digest warning. */
+function isCatchUpOpen(health: SourceHealth, nowMs: number): boolean {
+  return health.catchUpUntil !== undefined && Date.parse(health.catchUpUntil) > nowMs;
+}
+
+/** The time to look back to, in ms, when a source missed scans for a while. Undefined when it did not. */
+export function catchUpStart(health: SourceHealth | undefined, nowMs: number): number | undefined {
+  if (!health) return undefined;
+  const starts: number[] = [];
+  if (health.lastOkAt) {
+    const lastOkMs = Date.parse(health.lastOkAt);
+    if (nowMs - lastOkMs > CATCH_UP_AFTER_DAYS * DAY_MS) starts.push(lastOkMs);
+  }
+  if (health.catchUpFrom && isCatchUpOpen(health, nowMs)) starts.push(Date.parse(health.catchUpFrom));
+  if (starts.length === 0) return undefined;
+  return Math.min(...starts);
+}
+
+/** The catch-up fields to save after a run. */
+function nextCatchUp(prev: SourceHealth | undefined, failed: boolean, now: string): Pick<SourceHealth, "catchUpFrom" | "catchUpUntil"> {
+  if (!prev) return {};
+  const nowMs = Date.parse(now);
+  const isOpen = isCatchUpOpen(prev, nowMs);
+  if (failed) {
+    // Still down: keep an open look-back as it is.
+    if (isOpen && prev.catchUpFrom && prev.catchUpUntil) {
+      return { catchUpFrom: prev.catchUpFrom, catchUpUntil: prev.catchUpUntil };
+    }
+    return {};
+  }
+  const startMs = catchUpStart(prev, nowMs);
+  if (startMs === undefined) return {};
+  // An open look-back keeps its end date, so a source that fails often cannot extend it forever.
+  let catchUpUntil = new Date(nowMs + CATCH_UP_WINDOW_DAYS * DAY_MS).toISOString();
+  if (isOpen && prev.catchUpUntil) catchUpUntil = prev.catchUpUntil;
+  return { catchUpFrom: new Date(startMs).toISOString(), catchUpUntil };
+}
+
+/** True when the scan of a source did not work: it errored, or it listed nothing and is not known to be empty at times. */
+export function isFailedReport(report: { listed: number; error?: string; mayBeEmpty?: boolean }): boolean {
+  if (report.error) return true;
+  return report.listed === 0 && !report.mayBeEmpty;
+}
+
+/** Records one run's outcome per source. */
 export function recordRun(
   state: HealthState,
-  reports: { company: string; listed: number; error?: string }[],
+  reports: { company: string; listed: number; error?: string; mayBeEmpty?: boolean }[],
   now: string,
 ): void {
   for (const r of reports) {
     const prev = state[r.company];
-    const failed = !!r.error || r.listed === 0;
+    const failed = isFailedReport(r);
     const lastOkAt = failed ? prev?.lastOkAt : now;
     const lastError = failed ? (r.error ?? "listed 0 jobs").slice(0, 200) : prev?.lastError;
     const lastErrorAt = failed ? now : prev?.lastErrorAt;
@@ -121,6 +178,7 @@ export function recordRun(
       ...(lastOkAt ? { lastOkAt } : {}),
       ...(lastError ? { lastError } : {}),
       ...(lastErrorAt ? { lastErrorAt } : {}),
+      ...nextCatchUp(prev, failed, now),
     };
   }
 }

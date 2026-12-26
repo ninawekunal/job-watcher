@@ -45,6 +45,8 @@ export interface WatchEntry {
   careers?: string;
   category?: Category;
   enabled?: boolean;
+  /** This company's board can really be empty, so zero jobs is not a failure. */
+  may_be_empty?: boolean;
   note?: string;
   board?: string;
   /** Greenhouse only: keep just the roles whose "Program" field on the board holds this value. */
@@ -133,7 +135,12 @@ function build(e: WatchEntry): Source {
         throw new Error(`watchlist.yaml: "${e.name}" has unsupported type "${e.type}"`);
     }
   })();
-  return { ...source, ...(e.category ? { category: e.category } : {}), ...(e.referral ? { referral: e.referral } : {}) };
+  return {
+    ...source,
+    ...(e.category ? { category: e.category } : {}),
+    ...(e.referral ? { referral: e.referral } : {}),
+    ...(e.may_be_empty ? { mayBeEmpty: true } : {}),
+  };
 }
 
 function load(): WatchEntry[] {
