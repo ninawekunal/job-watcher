@@ -31,6 +31,8 @@
  *   when there is one.
  * - A company with `morning_email` in the private preferences is mailed once a day on its own (isMorningEmailDue), and is left out
  *   of the digest and of the daily summary's near-misses. Its matches still reach the board after every scan.
+ * - Those companies are also scanned in a second pass, after every other company, and scored last (2026-12-26). Under the
+ *   MAX_SCORED_PER_RUN cap their many roles can then never push another company's role to a later run.
  * - CLEAR_PENDING=1 (the workflow's `clear_pending` input) drops the matches already waiting for a digest, so matches that
  *   were emailed by hand are not mailed again. It runs inside a scan, so the scan's lock keeps two writers off the state.
  * - Every saved run also writes runs/<time>.json (src/runs.ts), which the workflow uploads for the board to read. The board
@@ -206,7 +208,12 @@ async function main(): Promise<void> {
 
   const handledKeys = BACKLOG ? await loadHandledKeys() : new Set<string>();
   const health = await loadHealth();
-  const collected = await Promise.all(sources.map((s) => collect(s, seen, handledKeys, catchUpStart(health[s.company], Date.now()))));
+  const collectAll = (batch: Source[]) =>
+    Promise.all(batch.map((s) => collect(s, seen, handledKeys, catchUpStart(health[s.company], Date.now()))));
+  // Two passes: every other company first, then the ones with a morning email.
+  const firstPass = await collectAll(sources.filter((s) => !goesInMorningEmail(s)));
+  const secondPass = await collectAll(sources.filter(goesInMorningEmail));
+  const collected = [...firstPass, ...secondPass];
   const reports = collected.map((c) => c.report);
   const now = new Date().toISOString();
 
@@ -241,8 +248,10 @@ async function main(): Promise<void> {
     .flatMap((c) => c.backlog)
     .sort((a, b) => (Date.parse(b.postedAt ?? "") || 0) - (Date.parse(a.postedAt ?? "") || 0))
     .slice(0, BACKLOG_MAX_SCORED);
+  const freshFirstPass = firstPass.flatMap((c) => c.fresh);
+  const freshSecondPass = secondPass.flatMap((c) => c.fresh);
   // The backlog gets its own allowance on top of MAX_SCORED_PER_RUN, otherwise the 150 cap would silently shrink a 200 sweep.
-  const queue = [...collected.flatMap((c) => c.fresh), ...backlogQueue].slice(0, MAX_SCORED_PER_RUN + backlogQueue.length);
+  const queue = [...freshFirstPass, ...backlogQueue, ...freshSecondPass].slice(0, MAX_SCORED_PER_RUN + backlogQueue.length);
 
   if (LIST_ONLY) {
     console.table(reports);
