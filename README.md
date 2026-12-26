@@ -140,6 +140,6 @@ In GitHub Actions, "Run workflow" accepts the same `only` and `dry_run` options,
 - Edit `watchlist.yaml` to add, pause or remove companies.
 - Edit `profile.md` to change what counts as a good fit.
 - `scoring/evidence.md` is generated outside this repo from career story docs.
-- Edit `scoring/preferences.json` (shape in `scoring/preferences.example.json`) for candidate-specific rules: companies to drop, per-company title rules and match bars, and whether to skip restricted-status roles.
+- Edit `scoring/preferences.json` (shape in `scoring/preferences.example.json`) for candidate-specific rules: companies to drop, per-company title rules and match bars, `morning_email: true` for a company whose matches should come in one email of their own each morning, and whether to skip restricted-status roles.
 - Edit the regexes in `src/filter.ts` to change titles, levels or locations.
 - Set the `MIN_SCORE`, `MAX_AGE_DAYS` and `MAX_SCORED_PER_RUN` environment variables in the workflow.

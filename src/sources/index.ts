@@ -82,7 +82,7 @@ export function careersUrl(e: WatchEntry): string | undefined {
     case "lever":
       return `https://jobs.lever.co/${e.board}`;
     case "phenom":
-      return `https://${e.host}/us/en`;
+      return `https://${e.host}/${e.sitePath ?? "us/en"}`;
     case "pinpoint":
       return `https://${e.host}`;
     case "workday":
@@ -104,7 +104,7 @@ function build(e: WatchEntry): Source {
       case "lever":
         return lever(e.name, need(e, "board"));
       case "phenom":
-        return phenom(e.name, need(e, "host"));
+        return phenom(e.name, need(e, "host"), e.sitePath ?? "us/en");
       case "pinpoint":
         return pinpoint(e.name, need(e, "host"));
       case "workday":

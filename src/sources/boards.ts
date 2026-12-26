@@ -234,8 +234,11 @@ interface PhenomJob {
   descriptionTeaser?: string;
 }
 
-/** Phenom career sites (careers.<company>.com/us/en) answer a POST to /widgets with the same search the page runs. */
-export function phenom(company: string, host: string): Source {
+/**
+ * Phenom career sites answer a POST to /widgets with the same search the page runs. `sitePath` is the region and language in
+ * the site's own links ("us/en" for most). With the wrong one, a job link opens the site's home page instead of the job.
+ */
+export function phenom(company: string, host: string, sitePath: string): Source {
   const PAGE_SIZE = 100;
   return {
     company,
@@ -264,7 +267,7 @@ export function phenom(company: string, host: string): Source {
               company,
               title: j.title,
               locations: [...new Set([j.location ?? "", ...(j.multi_location ?? [])])].filter(Boolean),
-              url: `https://${host}/us/en/job/${j.jobId}`,
+              url: `https://${host}/${sitePath}/job/${j.jobId}`,
               ...(j.postedDate ? { postedAt: j.postedDate.replace("+0000", "Z") } : {}),
               ...(j.descriptionTeaser ? { description: j.descriptionTeaser } : {}),
             });
