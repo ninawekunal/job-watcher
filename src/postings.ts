@@ -2,7 +2,8 @@
  * Review guide
  * Read first: toSavedPosting, savePostings, parsePay, groupOf.
  * Decisions:
- * - state/postings.json keeps every scored posting for 90 days (same as seen.json), so the pipeline page can filter
+ * - state/postings.json keeps every scored posting for 180 days (longer than the
+ *   backlog sweep's 150-day look-back, or old roles are scored again), so the pipeline page can filter
  *   by location, pay, score and lane. Descriptions are not stored, to keep the file small.
  * - No source returns pay as a field, so pay is read from the description text: the first "$X - $Y" range. Many
  *   postings state none, and those keep `pay` unset rather than a guess.
@@ -15,7 +16,7 @@ import type { PipelineGroup } from "./pipeline.js";
 import type { ScoredJob } from "./types.js";
 
 const POSTINGS_PATH = new URL("../state/postings.json", import.meta.url);
-const RETENTION_DAYS = 90;
+const RETENTION_DAYS = 180;
 
 export interface Pay {
   min: number;

@@ -7,7 +7,8 @@
  * - "New roles" are the title-and-location matches the run saw for the first time: scored, restricted (clearance or
  *   citizenship), stale (posted more than MAX_AGE_DAYS ago), duplicate (an aggregator copy of a company-board posting)
  *   or error (scoring failed). Overflow past MAX_SCORED_PER_RUN is left out: it is not marked seen and comes back next run.
- * - Kept 90 days, like seen.json and postings.json. Descriptions are not stored, to keep the file small.
+ * - Kept 180 days, like postings.json. It must outlast the backlog sweep's 150-day look-back, or old roles are scored again.
+ *   Descriptions are not stored, to keep the file small.
  * - Each run also writes one result file, runs/<time>.json, holding its RunRecord and the postings it scored. The workflow
  *   uploads it to the private bucket, and the board reads the files newer than its cursor. A RunRole alone lacks
  *   locations, posted date, pay and lanes, which the board's To Apply and postings tables need, so the postings ride along.
@@ -21,7 +22,7 @@ import type { Job, ScoredJob } from "./types.js";
 
 const RUNS_PATH = new URL("../state/runs.json", import.meta.url);
 const RUN_RESULTS_DIR = new URL("../runs/", import.meta.url);
-const RETENTION_DAYS = 90;
+const RETENTION_DAYS = 180;
 
 /** "unknown" only appears on records rebuilt from git history, which kept no reason or title for skipped roles. */
 export type RoleOutcome = "scored" | "restricted" | "stale" | "duplicate" | "error" | "unknown";

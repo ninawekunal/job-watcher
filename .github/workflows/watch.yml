@@ -105,6 +105,9 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
           ONLY: ${{ inputs.only }}
+          # Read-only: the scan asks the board which roles are already applied to or skipped (src/applied.ts).
+          BOARD_INGEST_URL: ${{ secrets.BOARD_INGEST_URL }}
+          BOARD_INGEST_SECRET: ${{ secrets.BOARD_INGEST_SECRET }}
           MAX_AGE_DAYS: ${{ inputs.max_age_days }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
           CLEAR_PENDING: ${{ inputs.clear_pending && '1' || '' }}
