@@ -49,7 +49,7 @@
  */
 import { appendFile } from "node:fs/promises";
 import pLimit from "p-limit";
-import { backlogCandidates, loadHandledKeys } from "./backlog.js";
+import { backlogCandidates, loadHistory, type History } from "./backlog.js";
 import { companyRule, isCandidate, requiresRestrictedStatus } from "./filter.js";
 import { renderDailySummary, sendDailySummary, sendDigest, sendMorningEmail } from "./notify.js";
 import { loadPending, mergePending, savePending, withoutDescription } from "./pending.js";
@@ -142,7 +142,7 @@ interface SourceReport {
 async function collect(
   source: Source,
   seen: Record<string, string>,
-  handledKeys: Set<string>,
+  history: History,
   catchUpFromMs: number | undefined,
 ): Promise<{ report: SourceReport; candidates: Job[]; fresh: Job[]; stale: Job[]; backlog: Job[] }> {
   try {
@@ -166,7 +166,7 @@ async function collect(
     let backlog: Job[] = [];
     if (BACKLOG) {
       const freshIds = new Set(fresh.map((j) => j.id));
-      backlog = backlogCandidates(candidates, source.company, handledKeys, Date.now(), BACKLOG_MAX_AGE_DAYS).filter((j) => !freshIds.has(j.id));
+      backlog = backlogCandidates(candidates, source.company, history.handled, Date.now(), BACKLOG_MAX_AGE_DAYS, history.unknownSeen).filter((j) => !freshIds.has(j.id));
       const backlogIds = new Set(backlog.map((j) => j.id));
       stale = stale.filter((j) => !backlogIds.has(j.id));
     }
@@ -206,10 +206,11 @@ async function main(): Promise<void> {
   if (sources.length === 0) throw new Error(`No sources selected (ONLY=${process.env.ONLY ?? ""})`);
   const bySource = new Map(sources.map((s) => [s.company, s]));
 
-  const handledKeys = BACKLOG ? await loadHandledKeys() : new Set<string>();
+  let history: History = { handled: new Set(), unknownSeen: new Map() };
+  if (BACKLOG) history = await loadHistory();
   const health = await loadHealth();
   const collectAll = (batch: Source[]) =>
-    Promise.all(batch.map((s) => collect(s, seen, handledKeys, catchUpStart(health[s.company], Date.now()))));
+    Promise.all(batch.map((s) => collect(s, seen, history, catchUpStart(health[s.company], Date.now()))));
   // Two passes: every other company first, then the ones with a morning email.
   const firstPass = await collectAll(sources.filter((s) => !goesInMorningEmail(s)));
   const secondPass = await collectAll(sources.filter(goesInMorningEmail));
