@@ -40,6 +40,8 @@
  * - Every saved run rewrites state/pipeline.json (companies, groups, health, Jev usage) and adds its scored postings
  *   to state/postings.json, the two files the pipeline page reads. It also adds a record of every new role it saw, with
  *   what happened to it, to state/runs.json for the page's Run history tab (see src/runs.ts).
+ * - A role the board records as applied, rejected, skipped or closed is dropped before scoring, new or backlog
+ *   (src/applied.ts). Run history shows it as "duplicate" with a note, the outcomes the board knows.
  * - A role whose description could not be fetched (its source has a describe step) is not scored from the title and not
  *   marked seen, so the next run retries it (F1). After MAX_FETCH_TRIES runs it is marked seen and logged as an error with a
  *   "fetch-failed" note. These roles are left out of the "every scoring call failed" alarm, since no scoring call was made.
@@ -49,6 +51,7 @@
  */
 import { appendFile } from "node:fs/promises";
 import pLimit from "p-limit";
+import { isDecided, loadDecidedRoles } from "./applied.js";
 import { backlogCandidates, loadHistory, type History } from "./backlog.js";
 import { companyRule, isCandidate, requiresRestrictedStatus } from "./filter.js";
 import { renderDailySummary, sendDailySummary, sendDigest, sendMorningEmail } from "./notify.js";
@@ -242,8 +245,27 @@ async function main(): Promise<void> {
     c.fresh = kept;
     c.report.fresh = kept.length;
   }
+  // Roles already applied to, rejected or skipped on the board are not scored or emailed again.
+  const decidedRoles = await loadDecidedRoles();
+  const alreadyDecided: Job[] = [];
+  const dropDecided = (jobs: Job[]): Job[] => {
+    const kept: Job[] = [];
+    for (const job of jobs) {
+      if (isDecided(job, decidedRoles)) {
+        alreadyDecided.push(job);
+      } else {
+        kept.push(job);
+      }
+    }
+    return kept;
+  };
+  for (const c of collected) {
+    c.fresh = dropDecided(c.fresh);
+    c.backlog = dropDecided(c.backlog);
+    c.report.fresh = c.fresh.length;
+  }
   // Marked seen like stale postings, so the aggregator copy is not reconsidered on later runs.
-  for (const job of [...collected.flatMap((c) => c.stale), ...duplicates]) seen[seenKey(job.source ?? job.company, job.id)] = now;
+  for (const job of [...collected.flatMap((c) => c.stale), ...duplicates, ...alreadyDecided]) seen[seenKey(job.source ?? job.company, job.id)] = now;
   // New roles first, then the backlog newest first across all companies, so the cap never starves a new role.
   const backlogQueue = collected
     .flatMap((c) => c.backlog)
@@ -257,6 +279,7 @@ async function main(): Promise<void> {
   if (LIST_ONLY) {
     console.table(reports);
     console.log(`Dropped ${duplicates.length} aggregator copies of postings also on the company's own board.`);
+    console.log(`Dropped ${alreadyDecided.length} roles already applied to, rejected or skipped.`);
     for (const job of collected.flatMap((c) => c.fresh)) {
       console.log(`${job.company} | ${job.title} | ${job.locations.slice(0, 2).join("; ")} | ${job.url}`);
     }
@@ -333,6 +356,7 @@ async function main(): Promise<void> {
   const summary = [
     `## Job watcher run`,
     `Scanned ${reports.length} sources, ${sourceErrors} with errors. Scored ${scored.length} new postings, ${matches.length} matched.`,
+    `Dropped ${alreadyDecided.length} roles already decided on the board.`,
     `Skipped ${restricted.length} restricted-status roles and ${duplicates.length} aggregator copies of postings also on the company's own board. ${scoreErrors.length} scoring errors.`,
   ].join("\n");
   console.log(summary);
@@ -389,6 +413,7 @@ async function main(): Promise<void> {
       ...fetchFailed.map(({ job, note }) => runRole(job, "error", { note })),
       ...collected.flatMap((c) => c.stale).map((job) => runRole(job, "stale")),
       ...duplicates.map((job) => runRole(job, "duplicate")),
+      ...alreadyDecided.map((job) => runRole(job, "duplicate", { note: "already decided on the board" })),
     ],
   };
   await saveRun(runRecord);
