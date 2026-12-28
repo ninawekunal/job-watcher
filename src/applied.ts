@@ -5,9 +5,10 @@
  * - The board is where applied, rejected and skipped roles are recorded, so the scanner asks it which roles are already
  *   decided and drops them before scoring. It reuses the secret and URL of the "new run uploaded" poke, so no new secret.
  * - Same posting id (or same link) at the same company or site is the same role, whatever its title says.
- * - Sources such as LinkedIn link to another site, so company and title also count, but only for a posting that already existed
+ * - A saved link with a different posting id is a different opening, even with one title and on another site: companies post
+ *   one title once per location.
+ * - A saved link with no id (LinkedIn and the like) also counts by company and title, but only for a posting that already existed
  *   on the day of the decision. A later posting with the same title is a new opening.
- * - Two different ids on one site are two different openings, even with one title.
  * - If the board cannot be read, nothing is dropped: a repeat in the email is better than a missed role.
  * Proven by: not tested by a test file; checked against the real board data (see the PR body).
  */
@@ -62,8 +63,8 @@ function isSameRole(job: Job, decided: DecidedRole): boolean {
     sameHost = hostOf(decided.url) !== undefined && hostOf(decided.url) === hostOf(job.url);
   }
   if (jobId && savedId === jobId) return sameCompany || sameHost;
-  // Two ids on one site are two openings.
-  if (sameHost && jobId && savedId) return false;
+  // The saved link names another posting, so this one was not decided.
+  if (savedId) return false;
 
   if (!sameCompany || plain(job.title) !== plain(decided.role)) return false;
   if (!job.postedAt || !decided.decidedOn) return false;
@@ -88,7 +89,10 @@ export async function loadDecidedRoles(): Promise<DecidedRole[]> {
     return body.roles;
   } catch (err) {
     // The log is public: the error only, never role names.
-    console.warn(`Could not read decided roles from the board, so none are dropped: ${err instanceof Error ? err.name : "error"}`);
+    // The message is "status 401" or a network error, which is safe to show.
+    let reason = "unknown error";
+    if (err instanceof Error) reason = err.message;
+    console.warn(`Could not read decided roles from the board, so none are dropped: ${reason}`);
     return [];
   }
 }
