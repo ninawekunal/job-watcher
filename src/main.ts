@@ -393,7 +393,7 @@ async function main(): Promise<void> {
   await writeStatus(WATCHLIST, health, now);
   // Discovered boards never enter health.json, so their listed counts come from this run's reports.
   const listedThisRun = new Map(reports.map((r) => [r.company, r.listed]));
-  await writePipeline(WATCHLIST, health, listedThisRun, jevRunUsage, now);
+  const pipelineCompanies = await writePipeline(WATCHLIST, health, listedThisRun, jevRunUsage, now);
   await savePostings(scored, discoveredNames, now);
   const runUrl = process.env.GITHUB_RUN_ID
     ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
@@ -419,7 +419,9 @@ async function main(): Promise<void> {
   await saveRun(runRecord);
   // The same record plus this run's scored postings, as one file for the board to pick up from S3.
   const runPostings = scored.map((job) => toSavedPosting(job, discoveredNames, now));
-  await saveRunResult(runRecord, runPostings);
+  let companies;
+  if (!ONLY) companies = pipelineCompanies.map((company) => ({ ...company, ...health[company.name] }));
+  await saveRunResult(runRecord, runPostings, companies);
 
   // Daily summary: roll this run into the day's totals, and email them once ~a day. Checked on every scheduled run
   // rather than one fixed slot, because GitHub sometimes skips scheduled runs.

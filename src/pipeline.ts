@@ -89,7 +89,7 @@ export async function writePipeline(
   listedThisRun: ListedThisRun,
   runUsage: { requests: number; inputTokens: number },
   now: string,
-): Promise<void> {
+): Promise<PipelineCompany[]> {
   const fromWatchlist: PipelineCompany[] = watchlist.map((entry) => {
     const h = health[entry.name];
     const url = careersUrl(entry);
@@ -126,4 +126,5 @@ export async function writePipeline(
 
   const state: PipelineState = { updatedAt: now, companies: [...fromWatchlist, ...fromDiscovery], jevUsage };
   await writeFile(PIPELINE_PATH, JSON.stringify(state, null, 2) + "\n");
+  return state.companies;
 }
