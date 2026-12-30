@@ -12,12 +12,16 @@
  * - Each run also writes one result file, runs/<time>.json, holding its RunRecord and the postings it scored. The workflow
  *   uploads it to the private bucket, and the board reads the files newer than its cursor. A RunRole alone lacks
  *   locations, posted date, pay and lanes, which the board's To Apply and postings tables need, so the postings ride along.
+ * - It also carries `companies`, the scan's health snapshot, so the board's Companies page follows every scan. An ONLY run
+ *   leaves it out: it reads a few sources, and the rest would show as "not run yet".
  * - The file name is the run's `at` time with ":" swapped for "-". It is fixed-width UTC, so names sort by time, which is
  *   what lets the board ask S3 for "everything after my cursor".
  * Proven by: not tested; checked with a dry run of the runner and one real local run (file shape and name).
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import type { PipelineCompany } from "./pipeline.js";
 import type { SavedPosting } from "./postings.js";
+import type { SourceHealth } from "./state.js";
 import type { Job, ScoredJob } from "./types.js";
 
 const RUNS_PATH = new URL("../state/runs.json", import.meta.url);
@@ -90,6 +94,7 @@ export interface RunResult {
   run: RunRecord;
   /** The postings this run scored, in the same shape as state/postings.json. */
   postings: SavedPosting[];
+  companies?: (PipelineCompany & Partial<SourceHealth>)[] | undefined;
 }
 
 /** "2026-12-21T18:17:05.123Z" becomes "2026-12-21T18-17-05.123Z.json": safe as a file name, and still sorts by time. */
@@ -97,8 +102,8 @@ export function runResultName(at: string): string {
   return `${at.replaceAll(":", "-")}.json`;
 }
 
-export async function saveRunResult(run: RunRecord, postings: SavedPosting[]): Promise<void> {
-  const result: RunResult = { version: 1, run, postings };
+export async function saveRunResult(run: RunRecord, postings: SavedPosting[], companies?: RunResult["companies"]): Promise<void> {
+  const result: RunResult = { version: 1, run, postings, companies };
   await mkdir(RUN_RESULTS_DIR, { recursive: true });
   await writeFile(new URL(runResultName(run.at), RUN_RESULTS_DIR), JSON.stringify(result) + "\n");
 }
